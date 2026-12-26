@@ -1,4 +1,4 @@
-import { EX, MUSCLES, alternatives, applyMissing, defaultProgram } from './catalog.js';
+import { EX, MUSCLES, alternatives, applyMissing, defaultProgram, restFor } from './catalog.js';
 import { parseNum, e1rm, workWeight, entriesFor, volume, weeklyReview, weeklyBody, bodyTrend, firstWeight, SAME, iso, fromIso, addDays } from './engine.js';
 import * as S from './store.js';
 import { unlockAudio, beep, keepAwake, mmss } from './timer.js';
@@ -90,7 +90,7 @@ function sesion() {
   <div class="fila"><span class="x q s">Unidad de este ejercicio</span>${seg(it.ex)}</div>
   <div class="cab"><span>${`${un(it.ex) === 'lb' ? 'Libras' : 'Kilos'} ${x.bw ? 'extra' : x.per}`}</span><span>Repeticiones</span><span>Hecha</span></div>
   ${it.rows.map((r, k) => `<div class="serie ${r.done ? 'hecha' : ''}"><div class="paso"><button data-a="step" data-k="w" data-d="-1" data-r="${k}" aria-label="Menos peso, serie ${k + 1}">−</button><input inputmode="decimal" data-c="w" data-r="${k}" value="${val(it.ex, r.w)}" aria-label="Peso, serie ${k + 1}"><button data-a="step" data-k="w" data-d="1" data-r="${k}" aria-label="Más peso, serie ${k + 1}">+</button></div><div class="paso"><button data-a="step" data-k="r" data-d="-1" data-r="${k}" aria-label="Menos repeticiones, serie ${k + 1}">−</button><input inputmode="numeric" data-c="r" data-r="${k}" value="${r.r}" aria-label="Repeticiones, serie ${k + 1}"><button data-a="step" data-k="r" data-d="1" data-r="${k}" aria-label="Más repeticiones, serie ${k + 1}">+</button></div><button class="ok" data-a="done" data-r="${k}" aria-pressed="${r.done}" aria-label="Serie ${k + 1} hecha">✓</button></div>`).join('')}
-  <p class="q s">Termina cada serie cuando te queden 1 o 2 repeticiones.</p>
+  <p class="q s">Termina cada serie cuando te queden 1 o 2 repeticiones y descansa ${mmss(S.restOf(state, it.ex))}.</p>
   <label class="s">Nota<input data-c="note" maxlength="300" value="${esc(it.note)}"></label>
   <div class="acc"><button data-a="swap">Cambiar ejercicio</button>${c < s.items.length - 1 ? `<button data-a="cur" data-i="${c + 1}">Siguiente: ${EX[s.items[c + 1].ex].name}</button>` : ''}</div>
   <div style="margin-top:34px"><button ${all ? 'class="p"' : ''} data-a="finish">Terminar entrenamiento</button> <button class="t r" data-a="discard" style="margin-left:14px">Descartar</button></div>`;
@@ -136,10 +136,12 @@ function progreso() {
 
 /* Ajustes */
 function ajustes() {
-  const xs = [...new Set(state.program.flatMap(d => d.slots.map(s => s.ex)))];
-  return `<h1>Ajustes</h1><h2>Unidad general</h2><div class="fila"><span class="x q s">Se usa para tu peso corporal y los ejercicios sin unidad propia.</span>${seg()}</div><h2>Descanso</h2><div class="fila"><button data-a="restDef" data-d="-15">−15 s</button><span class="n" style="font-size:34px">${mmss(state.profile.rest)}</span><button data-a="restDef" data-d="15">+15 s</button><button data-a="test">Probar sonido</button></div>
-  <h2>Por ejercicio</h2><p class="q s">El aumento es el salto de peso más pequeño que permite tu equipo. Deja el descanso vacío para usar el general.</p>
-  <ul class="lista">${xs.map(x => `<li><b>${EX[x].name}</b><div class="fila"><label class="x s">Aumento (${un(x)})<input inputmode="decimal" data-c="inc" data-ex="${x}" value="${kg(S.incOf(state, x))}"></label><label class="x s">Descanso (segundos)<input inputmode="numeric" data-c="restEx" data-ex="${x}" value="${state.ex[x]?.rest ?? ''}" placeholder="${state.profile.rest}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${x}">No lo tengo, dame otro</button>${seg(x)}</div></li>`).join('')}</ul>
+  const xs = [...new Set(state.program.flatMap(d => d.slots.map(s => s.ex)))], same = state.profile.restAuto === false;
+  return `<h1>Ajustes</h1><h2>Unidad general</h2><div class="fila"><span class="x q s">Se usa para tu peso corporal y los ejercicios sin unidad propia.</span>${seg()}</div><h2>Descanso</h2><div class="fila"><span class="uni" role="group" aria-label="Descanso"><button data-a="restMode" data-m="auto" aria-pressed="${same ? 'false' : 'true'}">Recomendado</button><button data-a="restMode" data-m="same" aria-pressed="${same}">Igual para todos</button></span></div>
+  ${same ? `<div class="fila" style="margin-top:12px"><button data-a="restDef" data-d="-15">−15 s</button><span class="n" style="font-size:34px">${mmss(state.profile.rest)}</span><button data-a="restDef" data-d="15">+15 s</button></div>` : '<p class="q s">2:30 en sentadilla, peso muerto rumano y ejercicios a una pierna. 2:00 en presses, remos, jalones y hip thrust. 1:30 en los demás.</p>'}
+  <button style="margin-top:12px" data-a="test">Probar sonido</button>
+  <h2>Por ejercicio</h2><p class="q s">El aumento es el salto de peso más pequeño que permite tu equipo. Deja el descanso vacío para usar el que elegiste arriba.</p>
+  <ul class="lista">${xs.map(x => `<li><b>${EX[x].name}</b><div class="fila"><label class="x s">Aumento (${un(x)})<input inputmode="decimal" data-c="inc" data-ex="${x}" value="${kg(S.incOf(state, x))}"></label><label class="x s">Descanso (segundos)<input inputmode="numeric" data-c="restEx" data-ex="${x}" value="${state.ex[x]?.rest ?? ''}" placeholder="${same ? state.profile.rest : restFor(x)}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${x}">No lo tengo, dame otro</button>${seg(x)}</div></li>`).join('')}</ul>
   ${missingList()}
   <h2>Copia de seguridad</h2><p>Tus datos viven solo en este teléfono. Si borras la app sin una copia, se pierden.</p><button class="p" data-a="export">Exportar copia</button>
   <label style="margin-top:18px">Importar una copia<input type="file" accept=".json,application/json" data-c="import"></label>
@@ -206,6 +208,7 @@ const actions = {
   },
   rest(d) { state.session.restEnd += +d.d * 1000; },
   skip() { state.session.restEnd = null; },
+  restMode(d) { state.profile.restAuto = d.m === 'auto'; },
   restDef(d) { state.profile.rest = Math.min(900, Math.max(15, state.profile.rest + +d.d)); },
   test() { unlockAudio(); beep(); toast('Si no lo oíste, revisa el volumen y el modo silencio.'); return 'none'; },
   swap() { if (item().rows.some(r => r.done)) { toast('Desmarca las series hechas para cambiarlo.'); return 'none'; } openSwap(item(), true); return 'none'; },
@@ -271,7 +274,7 @@ const changes = {
     let o; try { o = JSON.parse(await el.files[0].text()); } catch { /* se rechaza abajo */ }
     if (!S.validate(o)) { toast('Ese archivo no es una copia válida de esta app. Tus datos siguen igual.', 6000); return; }
     if ((state.history.length || state.body.length) && !confirm(`La copia tiene ${o.history.length} entrenamientos. Reemplazará todo lo que hay en este teléfono. ¿Continuar?`)) return;
-    state = o; damaged = false; review = pick = null; toast('Copia importada.');
+    state = S.toMachines(o); damaged = false; review = pick = null; toast('Copia importada.');
   },
 };
 document.addEventListener('change', async ev => { const f = changes[ev.target.dataset.c]; if (!f) return; const redraw = await f(ev.target); save(); if (redraw !== false) render(); });

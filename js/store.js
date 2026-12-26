@@ -1,12 +1,12 @@
 // Estado y guardado en el teléfono.
-import { defaultProgram, EX } from './catalog.js';
+import { defaultProgram, EX, restFor } from './catalog.js';
 import { applyChanges, entriesFor, monday, addDays, nextTarget } from './engine.js';
 
 export const KEY = 'olimpian.v1';
 
 export function freshState(today) {
   return {
-    v: 1, ready: false, profile: { height: null, rest: 180, unit: 'kg' }, missing: [], ex: {},
+    v: 1, maq: true, ready: false, profile: { height: null, rest: 180, unit: 'kg' }, missing: [], ex: {},
     program: defaultProgram(), next: 0,
     week: { n: 1, start: monday(today), done: [], light: false, sinceLight: 0 },
     session: null, history: [], body: [], reviews: [], backup: today,
@@ -20,7 +20,7 @@ const slotOk = s => s && typeof s.id === 'string' && !!EX[s.ex] && num(s.sets, 1
 
 export function validate(o) {
   try {
-    return !!o && o.v === 1 && typeof o.ready === 'boolean' && num(o.profile.rest, 5, 900)
+    return !!o && o.v === 1 && typeof o.ready === 'boolean' && num(o.profile.rest, 5, 900) && [undefined, true, false].includes(o.profile.restAuto)
       && unit(o.profile.unit) && (o.profile.height === null || num(o.profile.height, 100, 250))
       && Array.isArray(o.missing) && o.missing.every(x => EX[x])
       && Object.entries(o.ex).every(([k, x]) => EX[k] && x && unit(x.unit) && (x.inc == null || num(x.inc, 0.25, 100)) && (x.rest == null || num(x.rest, 5, 900)) && (x.start == null || num(x.start.w, 0, 1000)))
@@ -33,11 +33,21 @@ export function validate(o) {
   } catch { return false; }
 }
 
+// Una sola vez: las rutinas guardadas pasan de barra a máquina en press plano y hip thrust. Lo anotado con barra se conserva.
+export function toMachines(o) {
+  if (o.maq) return o;
+  for (const s of o.program.flatMap(d => d.slots)) {
+    if (s.ex === 'banca' && !o.missing.includes('pressMaq')) Object.assign(s, { ex: 'pressMaq', min: 8, max: 12 });
+    if (s.ex === 'hip' && !o.missing.includes('hipMaq')) s.ex = 'hipMaq';
+  }
+  o.maq = true; return o;
+}
+
 // Si lo guardado está dañado, se conserva aparte y nunca se sobrescribe.
 export function load(storage, today) {
   const raw = storage.getItem(KEY);
   if (raw == null) return { state: freshState(today), damaged: false };
-  try { const o = JSON.parse(raw); if (validate(o)) return { state: o, damaged: false }; } catch { /* sigue abajo */ }
+  try { const o = JSON.parse(raw); if (validate(o)) return { state: toMachines(o), damaged: false }; } catch { /* sigue abajo */ }
   if (storage.getItem(KEY + '.danado') == null) storage.setItem(KEY + '.danado', raw);
   return { state: freshState(today), damaged: true };
 }
@@ -67,7 +77,8 @@ export function setUnit(state, u, ex, relabel) {
   if (ex) (state.ex[ex] ??= {}).unit = u;
   else { if (relabel) for (const b of state.body) b.kg = toKg(toUnit(b.kg, old), u); state.profile.unit = u; }
 }
-export const restOf = (state, ex) => state.ex[ex]?.rest ?? state.profile.rest;
+// Sin elección guardada se usa el recomendado de cada ejercicio.
+export const restOf = (state, ex) => state.ex[ex]?.rest ?? (state.profile.restAuto === false ? state.profile.rest : restFor(ex));
 
 export function targetFor(state, slot) {
   const unit = unitOf(state, slot.ex), st = state.ex[slot.ex]?.start;
