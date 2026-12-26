@@ -64,12 +64,15 @@ function stalls(entries) {
   return out;
 }
 
-// Repeticiones por serie necesarias para subir. Si el salto es grande para el peso actual, pide más que el máximo
-// hasta que el peso nuevo deje cerca del mínimo (fuerza estimada), con tope de 1.5 veces el máximo y 30.
+// Tras un salto mayor a 10 % se aceptan menos repeticiones que el mínimo: 6 (5 si el rango empieza en 6).
+const BIG = 0.1, landing = min => Math.min(min - 1, 6);
+
+// Repeticiones por serie necesarias para subir: el máximo del rango, o alguna más si con el peso nuevo
+// no quedarían al menos esas repeticiones según la fuerza estimada. Nunca más de 20, salvo que el rango ya llegue ahí.
 export function repsToRaise(w, inc, { min, max }, bw = false) {
   if (bw || !w) return max;
-  const need = Math.ceil((e1rm(w + inc, min - 1) / w - 1) * 30 - 1e-6);
-  return clamp(need, max, Math.max(max, Math.min(30, Math.round(max * 1.5))));
+  const need = Math.ceil((e1rm(w + inc, landing(min)) / w - 1) * 30 - 1e-6);
+  return clamp(need, max, Math.max(max, 20));
 }
 
 // entries: sesiones normales de este ejercicio, de la más antigua a la más reciente.
@@ -88,16 +91,17 @@ export function nextTarget(entries, slot, { inc, start = null, light = false, un
   const last = entries[entries.length - 1];
   const w = workWeight(last);
   const top = repsToRaise(w, inc, slot, bw);
+  const low = !bw && w > inc && inc / (w - inc) > BIG ? landing(min) : min;
   if (light) return make('ligera', w, fill(min), 'Semana ligera: mitad de series y sin llegar cerca del fallo.');
 
   if (last.rows.length >= (last.sets || slot.sets) && last.rows.every(r => r.w >= w && r.r >= top))
-    return make('sube', round2(w + inc), fill(min), `Completaste todas las series con ${top}: sube ${inc} ${unit}.`);
+    return make('sube', round2(w + inc), fill(bw || !w || inc / w <= BIG ? min : clamp(Math.floor((e1rm(w, top) / (w + inc) - 1) * 30), landing(min), min)), `Completaste todas las series con ${top}: sube ${inc} ${unit}.`);
 
   const prev = entries[entries.length - 2];
-  if (prev && workWeight(prev) === w && prev.rows[0].r < min && last.rows[0].r < min) {
+  if (prev && workWeight(prev) === w && prev.rows[0].r < low && last.rows[0].r < low) {
     const down = lower(w, 0.05, inc);
     return down < w
-      ? make('baja', down, fill(mid), `Dos sesiones por debajo de ${min}: baja un poco y retoma.`)
+      ? make('baja', down, fill(mid), `Dos sesiones por debajo de ${low}: baja un poco y retoma.`)
       : make('igual', w, fill(min), `Ya es el peso mínimo: busca llegar a ${min}.`, true);
   }
 
@@ -115,10 +119,10 @@ export function nextTarget(entries, slot, { inc, start = null, light = false, un
 
   // Misma carga, una repetición más en total.
   const raw = Array.from({ length: sets }, (_, i) => last.rows[i] ? last.rows[i].r : last.rows[last.rows.length - 1].r);
-  const reps = raw.map(r => clamp(r, min, top));
+  const reps = raw.map(r => clamp(r, low, top));
   if (sum(reps) <= sum(raw)) {
-    const low = Math.min(...reps);
-    if (low < top) reps[reps.indexOf(low)]++;
+    const least = Math.min(...reps);
+    if (least < top) reps[reps.indexOf(least)]++;
   }
   return make('igual', w, reps, 'Mismo peso: busca una repetición más.');
 }

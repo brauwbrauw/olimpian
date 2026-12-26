@@ -78,7 +78,7 @@ function hoy() {
   <div class="barra" role="group" aria-label="Elegir día">${state.program.map((x, k) => { const h = state.week.done.includes(k); return `<button class="disco d${k} ${h ? 'h' : ''}" data-a="pick" data-i="${k}" aria-current="${k === i}" aria-label="Día ${k + 1}, ${x.name}${h ? ', hecho' : ''}">${h ? '✓' : k + 1}</button>`; }).join('')}</div>
   <p class="q s">Toca un disco para entrenar otro día.</p>
   ${addDays(state.backup, 14) <= today() && state.history.length ? '<div class="aviso"><p>Hace 2 semanas o más que no guardas una copia de tus datos.</p><button data-a="export">Exportar copia</button></div>' : ''}
-  <ul class="lista">${d.slots.map(s => { const t = S.targetFor(state, s); return `<li class="fila"><div class="x"><h3>${EX[s.ex].name}</h3><span class="q s">${t.reps.length} series de ${s.min} a ${t.top}</span></div><div class="n ${t.kind === 'sube' ? 'sube' : ''}">${t.kind === 'sube' ? '<small>Sube a</small>' : ''}${wt(s.ex, t.weight)}</div></li>`; }).join('')}</ul>
+  <ul class="lista">${d.slots.map(s => { const t = S.targetFor(state, s); return `<li class="fila"><div class="x"><h3>${EX[s.ex].name}</h3><span class="q s">${t.reps.length} series de ${Math.min(s.min, ...t.reps)} a ${t.top}</span></div><div class="n ${t.kind === 'sube' ? 'sube' : ''}">${t.kind === 'sube' ? '<small>Sube a</small>' : ''}${wt(s.ex, t.weight)}</div></li>`; }).join('')}</ul>
   <button class="p fijo" data-a="start" data-d="${i}">Empezar entrenamiento</button>
   <h2>Peso corporal</h2>${b ? `<p class="q">Último: ${bodyWt(b.kg)}, ${day(b.date)}</p>` : ''}${tr && tr.status !== 'bien' ? `<div class="aviso"><p>${tr.status === 'bajo' ? 'Llevas 3 semanas subiendo menos de lo previsto. Prueba comer un poco más.' : 'Llevas 3 semanas subiendo más rápido de lo previsto. Prueba comer un poco menos.'}</p></div>` : ''}
   <form data-f="body" class="fila"><input class="x" name="kg" inputmode="decimal" aria-label="Peso de hoy en ${un()}" placeholder="Peso de hoy, ${un()}"><button>Guardar</button></form>`;
@@ -89,7 +89,7 @@ function advice(it) {
   const x = it.ex, nx = S.nextFor(state, it), more = w => wt(x, S.toKg(S.toUnit(w, un(x)) + S.incOf(state, x), un(x)));
   if (nx) return `<div class="aviso"><h3 ${nx.kind === 'sube' ? 'style="color:var(--t)"' : ''}>La próxima vez: ${nx.kind === 'sube' ? 'sube a ' : nx.kind === 'baja' ? 'baja a ' : ''}${wt(x, nx.weight)}</h3><p class="s">${nx.kind === 'sube' ? `Empieza con ${nx.reps[0]} repeticiones por serie.` : `${nx.reps.join(', ')} repeticiones. ${nx.reason}`}</p></div>`;
   const w = it.target.weight ?? it.rows[0].w, top = w == null ? null : repsToRaise(S.toUnit(w, un(x)), S.incOf(state, x), it, EX[x].bw);
-  return `<p>${it.target.reason}${top && !state.week.light ? ` Subes a ${more(w)} cuando hagas ${top} en todas las series.` : ''}</p>`;
+  return `<p>${it.target.reason}${top && !state.week.light ? ` Subes a ${more(w)} cuando hagas ${top} en todas las series.${top > it.max + 3 ? ' El salto es muy grande: si hay un peso intermedio, cambia el aumento en Ajustes.' : ''}` : ''}</p>`;
 }
 
 function sesion() {
