@@ -3,7 +3,6 @@ import { parseNum, e1rm, workWeight, entriesFor, volume, weeklyReview, weeklyBod
 import * as S from './store.js';
 import { unlockAudio, beep, keepAwake, mmss } from './timer.js';
 import { lineChart } from './charts.js';
-import { figure, animate } from './figures.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), rest = $('#rest'), sheet = $('#sheet');
 const today = () => iso(new Date());
@@ -35,11 +34,11 @@ function render(top) {
     + (damaged ? '<div class="aviso mal"><p>Los datos guardados estaban dañados. Se conservó una copia aparte; puedes importar tu último respaldo.</p><button data-a="rescue">Descargar la copia dañada</button></div>' : '')
     + (!state.ready ? setup() : { hoy, semana, progreso, ajustes }[tab]());
   if (top) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
-  animate(); drawRest(); keepAwake(!!state.session, ok => { if (awake !== ok) { awake = ok; drawRest(); } });
+  drawRest(); keepAwake(!!state.session, ok => { if (awake !== ok) { awake = ok; drawRest(); } });
 }
 
-const head = x => `<div class="fila">${figure(x)}<h3 class="x">${EX[x].name}</h3></div>`;
-const photos = x => `<a href="https://www.google.com/search?udm=2&q=${encodeURIComponent(EX[x].name + ' ejercicio gimnasio')}" target="_blank" rel="noopener noreferrer">Ver fotos reales</a>`;
+const head = x => `<h3>${EX[x].name}</h3><p class="s">${EX[x].how} ${photos(x)}</p>`;
+const photos = x => `<a href="https://www.google.com/search?udm=2&q=${encodeURIComponent(EX[x].name + ' ejercicio')}" target="_blank" rel="noopener noreferrer">Ver fotos reales</a>`;
 
 // Ayuda para la primera vez con un ejercicio sin historial.
 function probe(it) {
@@ -58,7 +57,7 @@ function setup() {
   ${ios && !standalone ? '<div class="aviso"><p>Primero instala la app: toca Compartir y luego «Agregar a inicio». Ábrela desde ahí, porque Safari guarda sus datos por separado.</p></div>' : ''}
   <p>Anota tus pesos recientes. <b>Si nunca has usado un ejercicio, deja su peso vacío:</b> la app te ayuda a encontrarlo el primer día.</p><div class="fila" style="margin:14px 0"><span class="x">Unidad general</span>${seg()}</div>
   <div class="fila"><label class="x">Peso corporal (${un()})<input inputmode="decimal" data-c="setBody" value="${val(null, state.body.at(-1)?.kg)}"></label><label class="x">Estatura (cm)<input inputmode="numeric" data-c="height" value="${state.profile.height ?? ''}"></label></div>
-  ${state.program.map((d, i) => `<h2>Día ${i + 1}, ${d.name.toLowerCase()}</h2><ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li>${head(s.ex)}<div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (${un(s.ex)})<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" placeholder="Sin historial" value="${val(s.ex, st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${s.ex}">No lo tengo, dame otro</button>${seg(s.ex)}</div></li>`; }).join('')}</ul>`).join('')}
+  ${state.program.map((d, i) => `<h2>Día ${i + 1}, ${d.name.toLowerCase()}</h2><ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li>${head(s.ex)}<div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (${un(s.ex)})<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" placeholder="Vacío si es nuevo" value="${val(s.ex, st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${s.ex}">No lo tengo, dame otro</button>${seg(s.ex)}</div></li>`; }).join('')}</ul>`).join('')}
   ${missingList()}
   <p class="q s">Si tienes una lesión o dolor, consúltalo con un profesional de salud antes de empezar.</p>
   <button class="p" data-a="ready">Guardar y ver mi rutina</button>
@@ -85,7 +84,7 @@ function sesion() {
   const s = state.session, c = Math.min(s.cur ?? 0, s.items.length - 1), it = s.items[c], x = EX[it.ex], last = entriesFor(state.history, it.ex).at(-1), all = s.items.every(i => i.rows.every(r => r.done));
   return `<p class="q">Día ${s.day + 1}, ${state.program[s.day].name.toLowerCase()}</p>
   <div class="barra" role="group" aria-label="Ejercicios">${s.items.map((i, k) => { const n = i.rows.filter(r => r.done).length; return `<button class="disco" data-a="cur" data-i="${k}" aria-current="${k === c}" aria-label="${EX[i.ex].name}, ${n} de ${i.rows.length} series" style="--c:${COLORS[k % 5]};height:${112 - k * 10}px"><i style="height:${n / i.rows.length * 100}%"></i></button>`; }).join('')}</div>
-  <h1 style="font-size:34px">${x.name}</h1>${figure(it.ex)}<p class="q">${x.tip} ${photos(it.ex)}</p>
+  <h1 style="font-size:30px">${x.name}</h1><p>${x.how}</p><p class="q">${x.tip} ${photos(it.ex)}</p>
   <div class="meta"><div><span class="q s">Última vez</span><b>${last ? `${wt(it.ex, workWeight(last))}<br>${last.rows.map(r => r.r).join(', ')}` : 'Sin registro'}</b></div><div><span class="q s">Meta de hoy</span><b style="color:var(--amarillo)">${wt(it.ex, it.target.weight)}<br>${it.target.reps.join(', ')}</b></div></div>
   <p class="s">${it.target.reason}</p>${probe(it)}
   <div class="fila"><span class="x q s">Unidad de este ejercicio</span>${seg(it.ex)}</div>
@@ -165,8 +164,8 @@ setInterval(drawRest, 250); document.addEventListener('visibilitychange', drawRe
 function openSwap(slot, inSession) {
   const p = state.program, d = inSession ? state.session.items : p.find(x => x.slots.includes(slot)).slots;
   const alts = alternatives(slot.ex, p, state.missing).filter(x => !d.some(s => s.ex === x));
-  sheet.innerHTML = `<h2 style="margin:0">Cambiar ${EX[slot.ex].name}</h2>${alts.length ? `<ul class="lista">${alts.map(x => `<li>${head(x)}<p class="q s">${EX[x].tip} ${photos(x)}</p><div class="acc">${inSession ? `<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}" data-once="1">Solo hoy</button>` : ''}<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}">Desde ahora</button></div></li>`).join('')}</ul>` : '<p>No quedan sustitutos con tu equipo. Revisa la lista de equipo en Ajustes.</p>'}<button data-a="closeSheet">Cancelar</button>`;
-  sheet.showModal(); animate();
+  sheet.innerHTML = `<h2 style="margin:0">Cambiar ${EX[slot.ex].name}</h2>${alts.length ? `<ul class="lista">${alts.map(x => `<li>${head(x)}<p class="q s">${EX[x].tip}</p><div class="acc">${inSession ? `<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}" data-once="1">Solo hoy</button>` : ''}<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}">Desde ahora</button></div></li>`).join('')}</ul>` : '<p>No quedan sustitutos con tu equipo. Revisa la lista de equipo en Ajustes.</p>'}<button data-a="closeSheet">Cancelar</button>`;
+  sheet.showModal();
 }
 async function share(name, text) {
   const file = new File([text], name, { type: 'application/json' });
