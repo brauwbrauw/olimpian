@@ -60,13 +60,13 @@ function setup() {
   ${ios && !standalone ? '<div class="aviso"><p>Primero instala la app: toca Compartir y luego «Agregar a inicio». Ábrela desde ahí, porque Safari guarda sus datos por separado.</p></div>' : ''}
   <p>Anota tus pesos recientes. <b>Si nunca has usado un ejercicio, deja su peso vacío:</b> la app te ayuda a encontrarlo el primer día.</p><div class="fila" style="margin:14px 0"><span class="x">Unidad general</span>${seg()}</div>
   <div class="fila"><label class="x">Peso corporal (${un()})<input inputmode="decimal" data-c="setBody" value="${val(null, state.body.at(-1)?.kg)}"></label><label class="x">Estatura (cm)<input inputmode="numeric" data-c="height" value="${state.profile.height ?? ''}"></label></div>
-  ${state.program.map((d, i) => `${dayHead(d, i)}<ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li>${head(s.ex)}<div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (${un(s.ex)})<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" placeholder="Vacío si es nuevo" value="${val(s.ex, st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${s.ex}">No lo tengo, dame otro</button>${seg(s.ex)}</div></li>`; }).join('')}</ul>`).join('')}
+  ${state.program.map((d, i) => `${dayHead(d, i)}<ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li>${head(s.ex)}<div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (${un(s.ex)})<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" placeholder="Vacío si es nuevo" value="${val(s.ex, st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${s.ex}">No lo tengo o no me gusta</button>${seg(s.ex)}</div></li>`; }).join('')}</ul>`).join('')}
   ${missingList()}
   <p class="q s">Si tienes una lesión o dolor, consúltalo con un profesional de salud antes de empezar.</p>
   <button class="p" data-a="ready">Guardar y ver mi rutina</button>
   <label class="s" style="margin-top:28px">¿Ya tienes un respaldo?<input type="file" accept=".json,application/json" data-c="import"></label>`;
 }
-const missingList = () => state.missing.length ? `<h2>No hay en tu gimnasio</h2><ul class="lista">${state.missing.map(x => `<li class="fila"><span class="x">${EX[x].name}</span><button data-a="have" data-ex="${x}">Sí lo tengo</button></li>`).join('')}</ul>` : '';
+const missingList = () => state.missing.length ? `<h2>Ejercicios descartados</h2><ul class="lista">${state.missing.map(x => `<li class="fila"><span class="x">${EX[x].name}</span><button data-a="have" data-ex="${x}">Recuperar</button></li>`).join('')}</ul>` : '';
 
 /* Hoy */
 function hoy() {
@@ -152,10 +152,10 @@ function progreso() {
 function ajustes() {
   const xs = [...new Set(state.program.flatMap(d => d.slots.map(s => s.ex)))], same = state.profile.restAuto === false;
   return `${cover('', 'Ajustes')}<h2 style="margin-top:0">Unidad general</h2><div class="fila"><span class="x q s">Se usa para tu peso corporal y los ejercicios sin unidad propia.</span>${seg()}</div><h2>Descanso</h2><div class="fila"><span class="uni" role="group" aria-label="Descanso"><button data-a="restMode" data-m="auto" aria-pressed="${same ? 'false' : 'true'}">Recomendado</button><button data-a="restMode" data-m="same" aria-pressed="${same}">Igual para todos</button></span></div>
-  ${same ? `<div class="fila" style="margin-top:12px"><button data-a="restDef" data-d="-15">−15 s</button><span class="n" style="font-size:34px">${mmss(state.profile.rest)}</span><button data-a="restDef" data-d="15">+15 s</button></div>` : '<p class="q s">2:30 en sentadilla, peso muerto rumano y ejercicios a una pierna. 2:00 en presses, remos, jalones y hip thrust. 1:30 en los demás.</p>'}
+  ${same ? `<div class="fila" style="margin-top:12px"><button data-a="restDef" data-d="-15">−15 s</button><span class="n" style="font-size:34px">${mmss(state.profile.rest)}</span><button data-a="restDef" data-d="15">+15 s</button></div>` : '<p class="q s">2:30 en sentadilla y ejercicios a una pierna. 2:00 en presses, remos, jalones y hip thrust. 1:30 en los demás.</p>'}
   <button style="margin-top:12px" data-a="test">Probar sonido</button>
   <h2>Por ejercicio</h2><p class="q s">El aumento es el salto de peso más pequeño que permite tu equipo. Deja el descanso vacío para usar el que elegiste arriba.</p>
-  <ul class="lista">${xs.map(x => `<li><b>${EX[x].name}</b><div class="fila"><label class="x s">Aumento (${un(x)})<input inputmode="decimal" data-c="inc" data-ex="${x}" value="${kg(S.incOf(state, x))}"></label><label class="x s">Descanso (segundos)<input inputmode="numeric" data-c="restEx" data-ex="${x}" value="${state.ex[x]?.rest ?? ''}" placeholder="${same ? state.profile.rest : restFor(x)}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${x}">No lo tengo, dame otro</button>${seg(x)}</div></li>`).join('')}</ul>
+  <ul class="lista">${xs.map(x => `<li><b>${EX[x].name}</b><div class="fila"><label class="x s">Aumento (${un(x)})<input inputmode="decimal" data-c="inc" data-ex="${x}" value="${kg(S.incOf(state, x))}"></label><label class="x s">Descanso (segundos)<input inputmode="numeric" data-c="restEx" data-ex="${x}" value="${state.ex[x]?.rest ?? ''}" placeholder="${same ? state.profile.rest : restFor(x)}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${x}">No lo tengo o no me gusta</button>${seg(x)}</div></li>`).join('')}</ul>
   ${missingList()}
   <h2>Copia de seguridad</h2><p>Tus datos viven solo en este teléfono. Si borras la app sin una copia, se pierden.</p><button class="p" data-a="export">Exportar copia</button>
   <label style="margin-top:18px">Importar una copia<input type="file" accept=".json,application/json" data-c="import"></label>
@@ -180,7 +180,7 @@ setInterval(drawRest, 250); document.addEventListener('visibilitychange', drawRe
 function openSwap(slot, inSession) {
   const p = state.program, d = inSession ? state.session.items : p.find(x => x.slots.includes(slot)).slots;
   const alts = alternatives(slot.ex, p, state.missing).filter(x => !d.some(s => s.ex === x));
-  sheet.innerHTML = `<h2 style="margin:0">Cambiar ${EX[slot.ex].name}</h2>${alts.length ? `<ul class="lista">${alts.map(x => `<li>${head(x)}<p class="q s">${EX[x].tip}</p><div class="acc">${inSession ? `<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}" data-once="1">Solo hoy</button>` : ''}<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}">Desde ahora</button></div></li>`).join('')}</ul>` : '<p>No quedan sustitutos con tu equipo. Revisa la lista de equipo en Ajustes.</p>'}<button data-a="closeSheet">Cancelar</button>`;
+  sheet.innerHTML = `<h2 style="margin:0">Cambiar ${EX[slot.ex].name}</h2>${alts.length ? `<ul class="lista">${alts.map(x => `<li>${head(x)}<p class="q s">${EX[x].tip}</p><div class="acc">${inSession ? `<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}" data-once="1">Solo hoy</button>` : ''}<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}">Desde ahora</button></div></li>`).join('')}</ul>` : '<p>No quedan sustitutos. Revisa en Ajustes los ejercicios que descartaste.</p>'}<button data-a="closeSheet">Cancelar</button>`;
   sheet.showModal();
 }
 async function share(name, text) {
@@ -290,7 +290,7 @@ const changes = {
     let o; try { o = JSON.parse(await el.files[0].text()); } catch { /* se rechaza abajo */ }
     if (!S.validate(o)) { toast('Ese archivo no es una copia válida de esta app. Tus datos siguen igual.', 6000); return; }
     if ((state.history.length || state.body.length) && !confirm(`La copia tiene ${o.history.length} entrenamientos. Reemplazará todo lo que hay en este teléfono. ¿Continuar?`)) return;
-    state = S.toMachines(o); damaged = false; review = pick = null; toast('Copia importada.');
+    state = S.upgrade(o); damaged = false; review = pick = null; toast('Copia importada.');
   },
 };
 document.addEventListener('change', async ev => { const f = changes[ev.target.dataset.c]; if (!f) return; const redraw = await f(ev.target); save(); if (redraw !== false) render(); });

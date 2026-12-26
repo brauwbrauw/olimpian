@@ -98,7 +98,7 @@ export const EX = {
 
 const PROGRAM = [
   ['Torso', [['pressIncMan', 3, 6, 10], ['remoPecho', 3, 8, 12], ['pressMaq', 2, 8, 12], ['jalon', 3, 8, 12], ['latPolea', 3, 12, 20]]],
-  ['Pierna', [['hack', 3, 6, 10], ['rumano', 3, 8, 12], ['extension', 3, 10, 15], ['femSentado', 3, 10, 15], ['pantPie', 3, 10, 15]]],
+  ['Pierna', [['hack', 3, 6, 10], ['hipMaq', 3, 8, 12], ['extension', 3, 10, 15], ['femSentado', 3, 10, 15], ['pantPie', 3, 10, 15]]],
   ['Empuje', [['pressMaq', 3, 8, 12], ['hombroMan', 3, 8, 12], ['apertPolea', 3, 10, 15], ['latPolea', 3, 12, 20], ['tricCabeza', 3, 10, 15]]],
   ['Jalón', [['dominada', 3, 6, 10], ['remoPolea', 3, 8, 12], ['postMaq', 3, 12, 20], ['curlInc', 3, 8, 12], ['martillo', 2, 10, 15]]],
   ['Glúteo y pierna', [['hipMaq', 3, 8, 12], ['bulgara', 3, 8, 12], ['femAcostado', 3, 10, 15], ['pantPrensa', 3, 10, 15], ['absPolea', 3, 10, 15]]],
@@ -113,7 +113,8 @@ export const restFor = ex => REST[EX[ex].g] ?? 90;
 
 export function alternatives(id, program = [], missing = []) {
   const used = new Set(program.flatMap(d => d.slots.map(s => s.ex)));
-  const same = ids.filter(x => x !== id && EX[x].g === EX[id].g && !missing.includes(x));
+  const fits = (g, x) => EX[x].g === g || (g === 'bisagra' && EX[x].g === 'hip'); // el hip thrust trabaja la cadera sin cargar la espalda
+  const same = ids.filter(x => x !== id && fits(EX[id].g, x) && !missing.includes(x));
   return [...same.filter(x => !used.has(x)), ...same.filter(x => used.has(x))];
 }
 

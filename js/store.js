@@ -1,12 +1,14 @@
 // Estado y guardado en el teléfono.
-import { defaultProgram, EX, restFor } from './catalog.js';
+import { applyMissing, defaultProgram, EX, restFor } from './catalog.js';
 import { applyChanges, entriesFor, monday, addDays, nextTarget } from './engine.js';
 
 export const KEY = 'olimpian.v1';
 
+const DEADLIFTS = ['rumano', 'rumanoMan'];
+
 export function freshState(today) {
   return {
-    v: 1, maq: true, ready: false, profile: { height: null, rest: 180, unit: 'kg' }, missing: [], ex: {},
+    v: 1, maq: true, sinPM: true, ready: false, profile: { height: null, rest: 180, unit: 'kg' }, missing: [...DEADLIFTS], ex: {},
     program: defaultProgram(), next: 0,
     week: { n: 1, start: monday(today), done: [], light: false, sinceLight: 0 },
     session: null, history: [], body: [], reviews: [], backup: today,
@@ -34,7 +36,7 @@ export function validate(o) {
 }
 
 // Una sola vez: las rutinas guardadas pasan de barra a máquina en press plano y hip thrust. Lo anotado con barra se conserva.
-export function toMachines(o) {
+function toMachines(o) {
   if (o.maq) return o;
   for (const s of o.program.flatMap(d => d.slots)) {
     if (s.ex === 'banca' && !o.missing.includes('pressMaq')) Object.assign(s, { ex: 'pressMaq', min: 8, max: 12 });
@@ -43,11 +45,22 @@ export function toMachines(o) {
   o.maq = true; return o;
 }
 
+// Una sola vez: el peso muerto se descarta y su lugar lo toma el hip thrust en máquina, o el primer sustituto disponible.
+function noDeadlift(o) {
+  if (o.sinPM) return o;
+  for (const d of o.program) for (const s of d.slots)
+    if (DEADLIFTS.includes(s.ex) && !o.missing.includes('hipMaq') && !d.slots.some(x => x.ex === 'hipMaq')) s.ex = 'hipMaq';
+  o.missing = [...new Set([...o.missing, ...DEADLIFTS])];
+  o.program = applyMissing(o.program, o.missing);
+  o.sinPM = true; return o;
+}
+export const upgrade = o => noDeadlift(toMachines(o));
+
 // Si lo guardado está dañado, se conserva aparte y nunca se sobrescribe.
 export function load(storage, today) {
   const raw = storage.getItem(KEY);
   if (raw == null) return { state: freshState(today), damaged: false };
-  try { const o = JSON.parse(raw); if (validate(o)) return { state: toMachines(o), damaged: false }; } catch { /* sigue abajo */ }
+  try { const o = JSON.parse(raw); if (validate(o)) return { state: upgrade(o), damaged: false }; } catch { /* sigue abajo */ }
   if (storage.getItem(KEY + '.danado') == null) storage.setItem(KEY + '.danado', raw);
   return { state: freshState(today), damaged: true };
 }
