@@ -1,5 +1,5 @@
 import { EX, MUSCLES, alternatives, applyMissing, defaultProgram, restFor } from './catalog.js';
-import { parseNum, e1rm, workWeight, entriesFor, volume, weeklyReview, weeklyBody, bodyTrend, firstWeight, SAME, iso, fromIso, addDays } from './engine.js';
+import { parseNum, e1rm, workWeight, entriesFor, volume, weeklyReview, weeklyBody, bodyTrend, firstWeight, repsToRaise, SAME, iso, fromIso, addDays } from './engine.js';
 import * as S from './store.js';
 import { unlockAudio, beep, keepAwake, mmss } from './timer.js';
 import { lineChart } from './charts.js';
@@ -78,10 +78,18 @@ function hoy() {
   <div class="barra" role="group" aria-label="Elegir día">${state.program.map((x, k) => { const h = state.week.done.includes(k); return `<button class="disco d${k} ${h ? 'h' : ''}" data-a="pick" data-i="${k}" aria-current="${k === i}" aria-label="Día ${k + 1}, ${x.name}${h ? ', hecho' : ''}">${h ? '✓' : k + 1}</button>`; }).join('')}</div>
   <p class="q s">Toca un disco para entrenar otro día.</p>
   ${addDays(state.backup, 14) <= today() && state.history.length ? '<div class="aviso"><p>Hace 2 semanas o más que no guardas una copia de tus datos.</p><button data-a="export">Exportar copia</button></div>' : ''}
-  <ul class="lista">${d.slots.map(s => { const t = S.targetFor(state, s); return `<li class="fila"><div class="x"><h3>${EX[s.ex].name}</h3><span class="q s">${t.reps.length} series de ${s.min} a ${s.max}</span></div><div class="n ${t.kind === 'sube' ? 'sube' : ''}">${t.kind === 'sube' ? '<small>Sube a</small>' : ''}${wt(s.ex, t.weight)}</div></li>`; }).join('')}</ul>
+  <ul class="lista">${d.slots.map(s => { const t = S.targetFor(state, s); return `<li class="fila"><div class="x"><h3>${EX[s.ex].name}</h3><span class="q s">${t.reps.length} series de ${s.min} a ${t.top}</span></div><div class="n ${t.kind === 'sube' ? 'sube' : ''}">${t.kind === 'sube' ? '<small>Sube a</small>' : ''}${wt(s.ex, t.weight)}</div></li>`; }).join('')}</ul>
   <button class="p fijo" data-a="start" data-d="${i}">Empezar entrenamiento</button>
   <h2>Peso corporal</h2>${b ? `<p class="q">Último: ${bodyWt(b.kg)}, ${day(b.date)}</p>` : ''}${tr && tr.status !== 'bien' ? `<div class="aviso"><p>${tr.status === 'bajo' ? 'Llevas 3 semanas subiendo menos de lo previsto. Prueba comer un poco más.' : 'Llevas 3 semanas subiendo más rápido de lo previsto. Prueba comer un poco menos.'}</p></div>` : ''}
   <form data-f="body" class="fila"><input class="x" name="kg" inputmode="decimal" aria-label="Peso de hoy en ${un()}" placeholder="Peso de hoy, ${un()}"><button>Guardar</button></form>`;
+}
+
+// Por qué toca esta meta y cuándo sube el peso; al terminar, qué toca la próxima vez.
+function advice(it) {
+  const x = it.ex, nx = S.nextFor(state, it), more = w => wt(x, S.toKg(S.toUnit(w, un(x)) + S.incOf(state, x), un(x)));
+  if (nx) return `<div class="aviso"><h3 ${nx.kind === 'sube' ? 'style="color:var(--t)"' : ''}>La próxima vez: ${nx.kind === 'sube' ? 'sube a ' : nx.kind === 'baja' ? 'baja a ' : ''}${wt(x, nx.weight)}</h3><p class="s">${nx.kind === 'sube' ? `Empieza con ${nx.reps[0]} repeticiones por serie.` : `${nx.reps.join(', ')} repeticiones. ${nx.reason}`}</p></div>`;
+  const w = it.target.weight ?? it.rows[0].w, top = w == null ? null : repsToRaise(S.toUnit(w, un(x)), S.incOf(state, x), it, EX[x].bw);
+  return `<p>${it.target.reason}${top && !state.week.light ? ` Subes a ${more(w)} cuando hagas ${top} en todas las series.` : ''}</p>`;
 }
 
 function sesion() {
@@ -95,7 +103,7 @@ function sesion() {
   <div class="fila ante"><div class="x"><span class="q s">Última vez</span><b>${last ? `${wt(it.ex, workWeight(last))} × ${last.rows.map(r => r.r).join(', ')}` : 'Sin registro'}</b></div>${seg(it.ex)}</div>${probe(it)}
   <div class="cab"><span>${`${u === 'lb' ? 'Libras' : 'Kilos'} ${x.bw ? 'extra' : x.per}`}</span><span>Repeticiones</span><span>Hecha</span></div>
   ${it.rows.map((r, k) => `<div class="serie ${r.done ? 'hecha' : ''}"><div class="paso"><button data-a="step" data-k="w" data-d="-1" data-r="${k}" aria-label="Menos peso, serie ${k + 1}">−</button><input inputmode="decimal" data-c="w" data-r="${k}" value="${val(it.ex, r.w)}" aria-label="Peso, serie ${k + 1}"><button data-a="step" data-k="w" data-d="1" data-r="${k}" aria-label="Más peso, serie ${k + 1}">+</button></div><div class="paso"><button data-a="step" data-k="r" data-d="-1" data-r="${k}" aria-label="Menos repeticiones, serie ${k + 1}">−</button><input inputmode="numeric" data-c="r" data-r="${k}" value="${r.r}" aria-label="Repeticiones, serie ${k + 1}"><button data-a="step" data-k="r" data-d="1" data-r="${k}" aria-label="Más repeticiones, serie ${k + 1}">+</button></div><button class="ok" data-a="done" data-r="${k}" aria-pressed="${r.done}" aria-label="Serie ${k + 1} hecha">✓</button></div>`).join('')}
-  <p>${it.target.reason}</p><p>${x.tip} ${photos(it.ex)}</p>
+  ${advice(it)}<p>${x.tip} ${photos(it.ex)}</p>
   <p class="q s">Termina cada serie cuando te queden 1 o 2 repeticiones y descansa ${mmss(S.restOf(state, it.ex))}.</p>
   <label class="s">Nota<input data-c="note" maxlength="300" value="${esc(it.note)}"></label>
   <div class="acc"><button data-a="swap">Cambiar ejercicio</button>${c < s.items.length - 1 ? `<button data-a="cur" data-i="${c + 1}">Siguiente: ${EX[s.items[c + 1].ex].name}</button>` : ''}</div>
@@ -151,7 +159,7 @@ function ajustes() {
   ${missingList()}
   <h2>Copia de seguridad</h2><p>Tus datos viven solo en este teléfono. Si borras la app sin una copia, se pierden.</p><button class="p" data-a="export">Exportar copia</button>
   <label style="margin-top:18px">Importar una copia<input type="file" accept=".json,application/json" data-c="import"></label>
-  <h2>Base de la rutina</h2><p class="s">Usa unas 10 series semanales por músculo grande, cerca del fallo, con progreso en repeticiones y peso. Se apoya en la guía de ACSM 2026 y los estudios de Robinson (2024), Refalo (2024), Plotkin (2022), Singer (2024), Maeo (2022) e Iraki (2019). Los límites exactos de los ajustes semanales son criterio de diseño. No sustituye la atención de un profesional de salud.</p>`;
+  <h2>Base de la rutina</h2><p class="s">Usa unas 10 series semanales por músculo grande, cerca del fallo, con progreso en repeticiones y peso. Si el siguiente peso es un salto grande, la app te pide más repeticiones antes de subir. Se apoya en la guía de ACSM 2026 y los estudios de Robinson (2024), Refalo (2024), Plotkin (2022), Singer (2024), Maeo (2022) e Iraki (2019). Los límites exactos de los ajustes semanales son criterio de diseño. No sustituye la atención de un profesional de salud.</p>`;
 }
 
 /* Descanso */
@@ -234,7 +242,8 @@ const actions = {
     if (!rec) toast('No marcaste ninguna serie, así que no se guardó.');
     else {
       const pr = rec.light ? [] : rec.items.filter(i => { const e = entriesFor(old, i.ex); return e.length && Math.max(...i.rows.map(r => r.w)) > Math.max(...e.flatMap(x => x.rows.map(r => r.w))) + SAME; });
-      toast(pr.length ? `Guardado. Nuevo récord en ${pr.map(i => EX[i.ex].name).join(', ')}.` : 'Entrenamiento guardado.', 5000);
+      const up = rec.light ? 0 : rec.items.filter(i => S.targetFor(state, i).kind === 'sube').length;
+      toast(`Entrenamiento guardado.${pr.length ? ` Nuevo récord en ${pr.map(i => EX[i.ex].name).join(', ')}.` : ''}${up ? ` La próxima vez subes de peso en ${up} ${up === 1 ? 'ejercicio' : 'ejercicios'}.` : ''}`, 6000);
     }
     return 'top';
   },

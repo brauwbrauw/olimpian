@@ -80,11 +80,18 @@ export function setUnit(state, u, ex, relabel) {
 // Sin elección guardada se usa el recomendado de cada ejercicio.
 export const restOf = (state, ex) => state.ex[ex]?.rest ?? (state.profile.restAuto === false ? state.profile.rest : restFor(ex));
 
-export function targetFor(state, slot) {
+// extra: lo hecho en la sesión abierta, para adelantar el consejo sin guardarlo.
+export function targetFor(state, slot, extra = []) {
   const unit = unitOf(state, slot.ex), st = state.ex[slot.ex]?.start;
-  const t = nextTarget(inUnit(entriesFor(state.history, slot.ex), unit), slot,
-    { inc: incOf(state, slot.ex), start: st && { ...st, w: toUnit(st.w, unit) }, light: state.week.light, unit });
+  const t = nextTarget(inUnit([...entriesFor(state.history, slot.ex), ...extra], unit), slot,
+    { inc: incOf(state, slot.ex), start: st && { ...st, w: toUnit(st.w, unit) }, light: state.week.light, unit, bw: EX[slot.ex].bw });
   return { ...t, weight: toKg(t.weight, unit) };
+}
+
+// Qué toca la próxima vez en este ejercicio, cuando ya terminaste sus series.
+export function nextFor(state, item) {
+  if (state.week.light || !item.rows.every(r => r.done)) return null;
+  return targetFor(state, item, [item]);
 }
 
 export function makeItem(state, slot) {

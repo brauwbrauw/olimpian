@@ -49,29 +49,37 @@ export function compareEntries(prev, cur) {
   return y > x ? 'sube' : y <= x - 2 ? 'baja' : 'igual';
 }
 
-// Índices donde se cumplen 3 sesiones con el mismo peso sin sumar repeticiones.
+// Índices donde se cumplen 4 sesiones con el mismo peso sin sumar repeticiones. Con 3, la variación normal de un día a otro parece estancamiento.
 function stalls(entries) {
   const out = [];
   let from = 0;
-  for (let i = 2; i < entries.length; i++) {
-    if (i - 2 < from) continue;
-    const [a, b, c] = entries.slice(i - 2, i + 1);
+  for (let i = 3; i < entries.length; i++) {
+    if (i - 3 < from) continue;
+    const [a, ...rest] = entries.slice(i - 3, i + 1);
     const w = workWeight(a);
-    if (workWeight(b) !== w || workWeight(c) !== w) continue;
+    if (rest.some(e => workWeight(e) !== w)) continue;
     const flat = e => { const [x, y] = commonReps(a, e); return y <= x; };
-    if (flat(b) && flat(c)) { out.push(i); from = i + 1; }
+    if (rest.every(flat)) { out.push(i); from = i + 1; }
   }
   return out;
 }
 
+// Repeticiones por serie necesarias para subir. Si el salto es grande para el peso actual, pide más que el máximo
+// hasta que el peso nuevo deje cerca del mínimo (fuerza estimada), con tope de 1.5 veces el máximo y 30.
+export function repsToRaise(w, inc, { min, max }, bw = false) {
+  if (bw || !w) return max;
+  const need = Math.ceil((e1rm(w + inc, min - 1) / w - 1) * 30 - 1e-6);
+  return clamp(need, max, Math.max(max, Math.min(30, Math.round(max * 1.5))));
+}
+
 // entries: sesiones normales de este ejercicio, de la más antigua a la más reciente.
-export function nextTarget(entries, slot, { inc, start = null, light = false, unit = 'kg' } = {}) {
+export function nextTarget(entries, slot, { inc, start = null, light = false, unit = 'kg', bw = false } = {}) {
   const { min, max } = slot;
   const sets = light ? Math.ceil(slot.sets / 2) : slot.sets;
   const fill = r => Array(sets).fill(r);
   const mid = Math.ceil((min + max) / 2);
   const make = (kind, weight, reps, reason, suggestSwap = false) =>
-    ({ kind, weight, reps, reason, suggestSwap });
+    ({ kind, weight, reps, reason, suggestSwap, top: weight == null ? max : repsToRaise(weight, inc, slot, bw) });
 
   if (!entries.length) {
     if (!start || start.w == null) return make('nuevo', null, fill(min), 'Primera vez: elige un peso con el que te queden 1 o 2 repeticiones.');
@@ -79,10 +87,11 @@ export function nextTarget(entries, slot, { inc, start = null, light = false, un
   }
   const last = entries[entries.length - 1];
   const w = workWeight(last);
+  const top = repsToRaise(w, inc, slot, bw);
   if (light) return make('ligera', w, fill(min), 'Semana ligera: mitad de series y sin llegar cerca del fallo.');
 
-  if (last.rows.length >= (last.sets || slot.sets) && last.rows.every(r => r.w >= w && r.r >= max))
-    return make('sube', round2(w + inc), fill(min), `Completaste todas las series con ${max}: sube ${inc} ${unit}.`);
+  if (last.rows.length >= (last.sets || slot.sets) && last.rows.every(r => r.w >= w && r.r >= top))
+    return make('sube', round2(w + inc), fill(min), `Completaste todas las series con ${top}: sube ${inc} ${unit}.`);
 
   const prev = entries[entries.length - 2];
   if (prev && workWeight(prev) === w && prev.rows[0].r < min && last.rows[0].r < min) {
@@ -97,17 +106,19 @@ export function nextTarget(entries, slot, { inc, start = null, light = false, un
     const before = st[st.length - 2];
     const again = before != null && w <= workWeight(entries[before]);
     const down = lower(w, 0.10, inc);
-    const why = again ? 'Te estancaste otra vez: conviene probar un sustituto.' : 'Tres sesiones sin mejorar: baja cerca de 10 % y reconstruye.';
+    const why = again ? 'Te estancaste otra vez: conviene probar un sustituto.' : 'Cuatro sesiones sin mejorar: baja cerca de 10 % y reconstruye.';
+    // En pesos muy ligeros un solo escalón es una caída enorme: se conserva el peso y se retoman las repeticiones.
+    if (!bw && w && inc / w > 0.15) return make('igual', w, fill(mid), again ? why : `Cuatro sesiones sin mejorar: conserva el peso y retoma desde ${mid} repeticiones.`, again);
     return down < w ? make('baja', down, fill(mid), why, again)
-      : make('igual', w, fill(mid), 'Tres sesiones sin mejorar con el peso mínimo: prueba un sustituto.', true);
+      : make('igual', w, fill(mid), 'Cuatro sesiones sin mejorar con el peso mínimo: prueba un sustituto.', true);
   }
 
   // Misma carga, una repetición más en total.
   const raw = Array.from({ length: sets }, (_, i) => last.rows[i] ? last.rows[i].r : last.rows[last.rows.length - 1].r);
-  const reps = raw.map(r => clamp(r, min, max));
+  const reps = raw.map(r => clamp(r, min, top));
   if (sum(reps) <= sum(raw)) {
     const low = Math.min(...reps);
-    if (low < max) reps[reps.indexOf(low)]++;
+    if (low < top) reps[reps.indexOf(low)]++;
   }
   return make('igual', w, reps, 'Mismo peso: busca una repetición más.');
 }
