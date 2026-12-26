@@ -1,15 +1,20 @@
 import { EX, MUSCLES, alternatives, applyMissing, defaultProgram } from './catalog.js';
-import { parseNum, e1rm, workWeight, entriesFor, volume, weeklyReview, weeklyBody, bodyTrend, iso, fromIso, addDays } from './engine.js';
+import { parseNum, e1rm, workWeight, entriesFor, volume, weeklyReview, weeklyBody, bodyTrend, firstWeight, SAME, iso, fromIso, addDays } from './engine.js';
 import * as S from './store.js';
 import { unlockAudio, beep, keepAwake, mmss } from './timer.js';
 import { lineChart } from './charts.js';
+import { figure, animate } from './figures.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), rest = $('#rest'), sheet = $('#sheet');
 const today = () => iso(new Date());
 const esc = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const kg = n => n == null ? '' : String(n);
 const day = d => fromIso(d).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
-const wt = (ex, w) => w == null ? 'Por definir' : EX[ex].bw ? (w ? `+${kg(w)} kg` : 'Tu cuerpo') : `${kg(w)} kg`;
+const un = ex => S.unitOf(state, ex), val = (ex, w) => kg(S.toUnit(w, un(ex)));
+const wt = (ex, w) => w == null ? 'Por definir' : EX[ex].bw && !w ? 'Tu cuerpo' : `${EX[ex].bw ? '+' : ''}${val(ex, w)} ${un(ex)}`;
+const bodyWt = w => `${val(null, w)} ${un()}`;
+// Selector kg / lb: general (ex vacío) o de un ejercicio.
+const seg = ex => `<span class="uni" role="group" aria-label="Unidad${ex ? ` de ${EX[ex].name}` : ''}">${['kg', 'lb'].map(u => `<button data-a="unit" data-u="${u}" data-ex="${ex || ''}" aria-pressed="${un(ex) === u}">${u}</button>`).join('')}</span>`;
 const COLORS = ['#f58b7f', '#6ea8ef', '#f3c331', '#6fc48f', '#f1f4f6'];
 
 const loaded = S.load(localStorage, today());
@@ -30,7 +35,20 @@ function render(top) {
     + (damaged ? '<div class="aviso mal"><p>Los datos guardados estaban dañados. Se conservó una copia aparte; puedes importar tu último respaldo.</p><button data-a="rescue">Descargar la copia dañada</button></div>' : '')
     + (!state.ready ? setup() : { hoy, semana, progreso, ajustes }[tab]());
   if (top) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
-  drawRest(); keepAwake(!!state.session, ok => { if (awake !== ok) { awake = ok; drawRest(); } });
+  animate(); drawRest(); keepAwake(!!state.session, ok => { if (awake !== ok) { awake = ok; drawRest(); } });
+}
+
+const head = x => `<div class="fila">${figure(x)}<h3 class="x">${EX[x].name}</h3></div>`;
+const photos = x => `<a href="https://www.google.com/search?udm=2&q=${encodeURIComponent(EX[x].name + ' ejercicio gimnasio')}" target="_blank" rel="noopener noreferrer">Ver fotos reales</a>`;
+
+// Ayuda para la primera vez con un ejercicio sin historial.
+function probe(it) {
+  if (it.target.kind !== 'nuevo' || it.target.weight != null || it.rows.some(r => r.done)) return '';
+  if (EX[it.ex].bw) return `<div class="aviso"><p>Empieza con 0, solo tu cuerpo. Si no llegas a ${it.min} repeticiones con buena técnica, toca «Cambiar ejercicio».</p></div>`;
+  return `<form class="aviso" data-f="probe"><h3>Encuentra tu peso</h3><p class="s">Elige un peso que se sienta fácil y haz una serie de prueba, sin llegar al fallo. No la marques como hecha.</p>
+  <div class="fila"><label class="x s">Peso (${un(it.ex)})<input name="w" inputmode="decimal"></label><label class="x s">Hiciste<input name="r" inputmode="numeric" placeholder="Reps"></label></div>
+  <label class="s" style="margin:10px 0">¿Cuántas más podías hacer?<select name="left"><option value="5">5 o más</option><option value="4">4</option><option value="3">3</option><option value="2">2</option><option value="1">1</option><option value="0">Ninguna</option></select></label>
+  <button>Calcular mi peso</button></form>`;
 }
 
 /* Primer uso */
@@ -38,9 +56,9 @@ function setup() {
   const seen = new Set();
   return `<h1>Prepara tu rutina</h1>
   ${ios && !standalone ? '<div class="aviso"><p>Primero instala la app: toca Compartir y luego «Agregar a inicio». Ábrela desde ahí, porque Safari guarda sus datos por separado.</p></div>' : ''}
-  <p>Marca lo que no hay en tu gimnasio y anota tus pesos recientes. Si dejas uno vacío, lo eliges en la primera sesión.</p>
-  <div class="fila"><label class="x">Peso corporal (kg)<input inputmode="decimal" data-c="setBody" value="${kg(state.body.at(-1)?.kg)}"></label><label class="x">Estatura (cm)<input inputmode="numeric" data-c="height" value="${state.profile.height ?? ''}"></label></div>
-  ${state.program.map((d, i) => `<h2>Día ${i + 1}, ${d.name.toLowerCase()}</h2><ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li><h3>${EX[s.ex].name}</h3><div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (kg)<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" value="${kg(st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><button class="t" data-a="miss" data-ex="${s.ex}">No lo tengo, dame otro</button></li>`; }).join('')}</ul>`).join('')}
+  <p>Anota tus pesos recientes. <b>Si nunca has usado un ejercicio, deja su peso vacío:</b> la app te ayuda a encontrarlo el primer día.</p><div class="fila" style="margin:14px 0"><span class="x">Unidad general</span>${seg()}</div>
+  <div class="fila"><label class="x">Peso corporal (${un()})<input inputmode="decimal" data-c="setBody" value="${val(null, state.body.at(-1)?.kg)}"></label><label class="x">Estatura (cm)<input inputmode="numeric" data-c="height" value="${state.profile.height ?? ''}"></label></div>
+  ${state.program.map((d, i) => `<h2>Día ${i + 1}, ${d.name.toLowerCase()}</h2><ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li>${head(s.ex)}<div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (${un(s.ex)})<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" placeholder="Sin historial" value="${val(s.ex, st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${s.ex}">No lo tengo, dame otro</button>${seg(s.ex)}</div></li>`; }).join('')}</ul>`).join('')}
   ${missingList()}
   <p class="q s">Si tienes una lesión o dolor, consúltalo con un profesional de salud antes de empezar.</p>
   <button class="p" data-a="ready">Guardar y ver mi rutina</button>
@@ -59,19 +77,20 @@ function hoy() {
   <ul class="lista">${d.slots.map(s => { const t = S.targetFor(state, s); return `<li class="fila"><div class="x"><h3>${EX[s.ex].name}</h3><span class="q s">${t.reps.length} series de ${s.min} a ${s.max}</span></div><div class="n" ${t.kind === 'sube' ? 'style="color:var(--amarillo)"' : ''}>${t.kind === 'sube' ? 'Sube a ' : ''}${wt(s.ex, t.weight)}</div></li>`; }).join('')}</ul>
   <button class="p" data-a="start" data-d="${i}">Empezar entrenamiento</button>
   <label style="margin-top:22px">Entrenar otro día<select data-c="pick">${state.program.map((x, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>Día ${k + 1}, ${x.name}${state.week.done.includes(k) ? ' (hecho)' : ''}</option>`).join('')}</select></label>
-  <h2>Peso corporal</h2>${b ? `<p class="q">Último: ${kg(b.kg)} kg, ${day(b.date)}</p>` : ''}${tr && tr.status !== 'bien' ? `<div class="aviso"><p>${tr.status === 'bajo' ? 'Llevas 3 semanas subiendo menos de lo previsto. Prueba comer un poco más.' : 'Llevas 3 semanas subiendo más rápido de lo previsto. Prueba comer un poco menos.'}</p></div>` : ''}
-  <form data-f="body" class="fila"><input class="x" name="kg" inputmode="decimal" aria-label="Peso de hoy en kg" placeholder="Peso de hoy, kg"><button>Guardar</button></form>`;
+  <h2>Peso corporal</h2>${b ? `<p class="q">Último: ${bodyWt(b.kg)}, ${day(b.date)}</p>` : ''}${tr && tr.status !== 'bien' ? `<div class="aviso"><p>${tr.status === 'bajo' ? 'Llevas 3 semanas subiendo menos de lo previsto. Prueba comer un poco más.' : 'Llevas 3 semanas subiendo más rápido de lo previsto. Prueba comer un poco menos.'}</p></div>` : ''}
+  <form data-f="body" class="fila"><input class="x" name="kg" inputmode="decimal" aria-label="Peso de hoy en ${un()}" placeholder="Peso de hoy, ${un()}"><button>Guardar</button></form>`;
 }
 
 function sesion() {
   const s = state.session, c = Math.min(s.cur ?? 0, s.items.length - 1), it = s.items[c], x = EX[it.ex], last = entriesFor(state.history, it.ex).at(-1), all = s.items.every(i => i.rows.every(r => r.done));
   return `<p class="q">Día ${s.day + 1}, ${state.program[s.day].name.toLowerCase()}</p>
   <div class="barra" role="group" aria-label="Ejercicios">${s.items.map((i, k) => { const n = i.rows.filter(r => r.done).length; return `<button class="disco" data-a="cur" data-i="${k}" aria-current="${k === c}" aria-label="${EX[i.ex].name}, ${n} de ${i.rows.length} series" style="--c:${COLORS[k % 5]};height:${112 - k * 10}px"><i style="height:${n / i.rows.length * 100}%"></i></button>`; }).join('')}</div>
-  <h1 style="font-size:34px">${x.name}</h1><p class="q">${x.tip}</p>
+  <h1 style="font-size:34px">${x.name}</h1>${figure(it.ex)}<p class="q">${x.tip} ${photos(it.ex)}</p>
   <div class="meta"><div><span class="q s">Última vez</span><b>${last ? `${wt(it.ex, workWeight(last))}<br>${last.rows.map(r => r.r).join(', ')}` : 'Sin registro'}</b></div><div><span class="q s">Meta de hoy</span><b style="color:var(--amarillo)">${wt(it.ex, it.target.weight)}<br>${it.target.reps.join(', ')}</b></div></div>
-  <p class="s">${it.target.reason}</p>
-  <div class="cab"><span>${x.bw ? 'Kilos extra' : `Kilos ${x.per}`}</span><span>Repeticiones</span><span>Hecha</span></div>
-  ${it.rows.map((r, k) => `<div class="serie ${r.done ? 'hecha' : ''}"><div class="paso"><button data-a="step" data-k="w" data-d="-1" data-r="${k}" aria-label="Menos peso, serie ${k + 1}">−</button><input inputmode="decimal" data-c="w" data-r="${k}" value="${kg(r.w)}" aria-label="Peso, serie ${k + 1}"><button data-a="step" data-k="w" data-d="1" data-r="${k}" aria-label="Más peso, serie ${k + 1}">+</button></div><div class="paso"><button data-a="step" data-k="r" data-d="-1" data-r="${k}" aria-label="Menos repeticiones, serie ${k + 1}">−</button><input inputmode="numeric" data-c="r" data-r="${k}" value="${r.r}" aria-label="Repeticiones, serie ${k + 1}"><button data-a="step" data-k="r" data-d="1" data-r="${k}" aria-label="Más repeticiones, serie ${k + 1}">+</button></div><button class="ok" data-a="done" data-r="${k}" aria-pressed="${r.done}" aria-label="Serie ${k + 1} hecha">✓</button></div>`).join('')}
+  <p class="s">${it.target.reason}</p>${probe(it)}
+  <div class="fila"><span class="x q s">Unidad de este ejercicio</span>${seg(it.ex)}</div>
+  <div class="cab"><span>${`${un(it.ex) === 'lb' ? 'Libras' : 'Kilos'} ${x.bw ? 'extra' : x.per}`}</span><span>Repeticiones</span><span>Hecha</span></div>
+  ${it.rows.map((r, k) => `<div class="serie ${r.done ? 'hecha' : ''}"><div class="paso"><button data-a="step" data-k="w" data-d="-1" data-r="${k}" aria-label="Menos peso, serie ${k + 1}">−</button><input inputmode="decimal" data-c="w" data-r="${k}" value="${val(it.ex, r.w)}" aria-label="Peso, serie ${k + 1}"><button data-a="step" data-k="w" data-d="1" data-r="${k}" aria-label="Más peso, serie ${k + 1}">+</button></div><div class="paso"><button data-a="step" data-k="r" data-d="-1" data-r="${k}" aria-label="Menos repeticiones, serie ${k + 1}">−</button><input inputmode="numeric" data-c="r" data-r="${k}" value="${r.r}" aria-label="Repeticiones, serie ${k + 1}"><button data-a="step" data-k="r" data-d="1" data-r="${k}" aria-label="Más repeticiones, serie ${k + 1}">+</button></div><button class="ok" data-a="done" data-r="${k}" aria-pressed="${r.done}" aria-label="Serie ${k + 1} hecha">✓</button></div>`).join('')}
   <p class="q s">Termina cada serie cuando te queden 1 o 2 repeticiones.</p>
   <label class="s">Nota<input data-c="note" maxlength="300" value="${esc(it.note)}"></label>
   <div class="acc"><button data-a="swap">Cambiar ejercicio</button>${c < s.items.length - 1 ? `<button data-a="cur" data-i="${c + 1}">Siguiente: ${EX[s.items[c + 1].ex].name}</button>` : ''}</div>
@@ -101,27 +120,27 @@ function progreso() {
   if (!used.includes(chartEx)) chartEx = state.history.at(-1)?.items[0].ex ?? null;
   let body = '<p>Termina tu primer entrenamiento para ver tu avance por ejercicio.</p>';
   if (chartEx) {
-    const es = entriesFor(state.history, chartEx), bw = EX[chartEx].bw, m = bw && metric === 'fuerza' ? 'peso' : metric;
+    const u = un(chartEx), es = S.inUnit(entriesFor(state.history, chartEx), u), bw = EX[chartEx].bw, m = bw && metric === 'fuerza' ? 'peso' : metric;
     const top = e => Math.max(...e.rows.map(r => r.w)), reps = e => Math.max(...e.rows.map(r => r.r)), rm = e => Math.max(...e.rows.map(r => e1rm(r.w, r.r)));
-    const val = { peso: top, reps, fuerza: rm }[m], unit = m === 'reps' ? ' rep.' : ' kg', r1 = n => Math.round(n * 10) / 10;
+    const pt = { peso: top, reps, fuerza: rm }[m], unit = m === 'reps' ? ' rep.' : ` ${u}`, r1 = n => Math.round(n * 10) / 10;
     const a = es[0], z = es.at(-1), bestW = es.length ? Math.max(...es.map(top)) : 0, diff = es.length ? r1(workWeight(z) - workWeight(a)) : 0;
     body = `<label>Ejercicio<select data-c="chartEx">${used.sort((p, q) => EX[p].name.localeCompare(EX[q].name)).map(x => `<option value="${x}" ${x === chartEx ? 'selected' : ''}>${EX[x].name}</option>`).join('')}</select></label>
-    ${es.length ? `<div class="meta"><div><span class="q s">Desde el ${day(a.date)}</span><b>${diff > 0 ? '+' : diff < 0 ? '−' : ''}${kg(Math.abs(diff))} kg</b></div><div><span class="q s">Récord de peso</span><b>${wt(chartEx, bestW)} × ${Math.max(...es.flatMap(e => e.rows).filter(r => r.w === bestW).map(r => r.r))}</b></div></div>
+    ${es.length ? `<div class="meta"><div><span class="q s">Desde el ${day(a.date)}</span><b>${diff > 0 ? '+' : diff < 0 ? '−' : ''}${kg(Math.abs(diff))} ${u}</b></div><div><span class="q s">Récord de peso</span><b>${bw && !bestW ? 'Tu cuerpo' : `${kg(bestW)} ${u}`} × ${Math.max(...es.flatMap(e => e.rows).filter(r => r.w === bestW).map(r => r.r))}</b></div></div>
     <label>Mostrar<select data-c="metric">${[['peso', 'Peso máximo'], ['reps', 'Repeticiones máximas'], ...(bw ? [] : [['fuerza', 'Fuerza estimada (1 repetición)']])].map(([k, n]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-    ${lineChart(es.map(e => ({ d: day(e.date), v: r1(val(e)), t: kg(r1(val(e))) + unit })), EX[chartEx].name)}
-    <table><tr><th>Fecha</th><th>Series</th></tr>${es.slice(-12).reverse().map(e => `<tr><td>${day(e.date)}</td><td>${e.rows.map(r => `${kg(r.w)}×${r.r}`).join(', ')}${e.note ? `<br><span class="q">${esc(e.note)}</span>` : ''}</td></tr>`).join('')}</table>` : '<p class="q">Solo tiene registros de semana ligera.</p>'}`;
+    ${lineChart(es.map(e => ({ d: day(e.date), v: r1(pt(e)), t: kg(r1(pt(e))) + unit })), EX[chartEx].name)}
+    <table><tr><th>Fecha</th><th>Series (${u})</th></tr>${es.slice(-12).reverse().map(e => `<tr><td>${day(e.date)}</td><td>${e.rows.map(r => `${kg(r.w)}×${r.r}`).join(', ')}${e.note ? `<br><span class="q">${esc(e.note)}</span>` : ''}</td></tr>`).join('')}</table>` : '<p class="q">Solo tiene registros de semana ligera.</p>'}`;
   }
   return `<h1>Progreso</h1>${body}
-  <h2>Peso corporal</h2>${w.length ? `<p class="q s">Promedio por semana. Meta: subir entre 0.25 y 0.5 % semanal.</p>${lineChart(w.map(b => ({ d: day(b.week), v: b.kg, t: kg(b.kg) + ' kg' })), 'Peso corporal')}<details><summary>Ver registros</summary><table>${state.body.map((b, i) => `<tr><td>${day(b.date)}</td><td>${kg(b.kg)} kg</td><td><button class="t r" data-a="delBody" data-i="${i}">Borrar</button></td></tr>`).reverse().join('')}</table></details>` : '<p>Anota tu peso en Hoy.</p>'}
+  <h2>Peso corporal</h2>${w.length ? `<p class="q s">Promedio por semana. Meta: subir entre 0.25 y 0.5 % semanal.</p>${lineChart(w.map(b => ({ d: day(b.week), v: S.toUnit(b.kg, un()), t: bodyWt(b.kg) })), 'Peso corporal')}<details><summary>Ver registros</summary><table>${state.body.map((b, i) => `<tr><td>${day(b.date)}</td><td>${bodyWt(b.kg)}</td><td><button class="t r" data-a="delBody" data-i="${i}">Borrar</button></td></tr>`).reverse().join('')}</table></details>` : '<p>Anota tu peso en Hoy.</p>'}
   ${state.history.length ? `<h2>Entrenamientos</h2><p>${state.history.length} en total.</p><details><summary>Ver y corregir</summary><table>${state.history.map((h, i) => `<tr><td>${day(h.date)}</td><td>Día ${h.day + 1}, ${h.items.reduce((n, x) => n + x.rows.length, 0)} series</td><td><button class="t r" data-a="delSes" data-i="${i}">Borrar</button></td></tr>`).reverse().slice(0, 40).join('')}</table></details>` : ''}`;
 }
 
 /* Ajustes */
 function ajustes() {
   const xs = [...new Set(state.program.flatMap(d => d.slots.map(s => s.ex)))];
-  return `<h1>Ajustes</h1><h2>Descanso</h2><div class="fila"><button data-a="restDef" data-d="-15">−15 s</button><span class="n" style="font-size:34px">${mmss(state.profile.rest)}</span><button data-a="restDef" data-d="15">+15 s</button><button data-a="test">Probar sonido</button></div>
+  return `<h1>Ajustes</h1><h2>Unidad general</h2><div class="fila"><span class="x q s">Se usa para tu peso corporal y los ejercicios sin unidad propia.</span>${seg()}</div><h2>Descanso</h2><div class="fila"><button data-a="restDef" data-d="-15">−15 s</button><span class="n" style="font-size:34px">${mmss(state.profile.rest)}</span><button data-a="restDef" data-d="15">+15 s</button><button data-a="test">Probar sonido</button></div>
   <h2>Por ejercicio</h2><p class="q s">El aumento es el salto de peso más pequeño que permite tu equipo. Deja el descanso vacío para usar el general.</p>
-  <ul class="lista">${xs.map(x => `<li><b>${EX[x].name}</b><div class="fila"><label class="x s">Aumento (kg)<input inputmode="decimal" data-c="inc" data-ex="${x}" value="${kg(S.incOf(state, x))}"></label><label class="x s">Descanso (segundos)<input inputmode="numeric" data-c="restEx" data-ex="${x}" value="${state.ex[x]?.rest ?? ''}" placeholder="${state.profile.rest}"></label></div><button class="t" data-a="miss" data-ex="${x}">No lo tengo, dame otro</button></li>`).join('')}</ul>
+  <ul class="lista">${xs.map(x => `<li><b>${EX[x].name}</b><div class="fila"><label class="x s">Aumento (${un(x)})<input inputmode="decimal" data-c="inc" data-ex="${x}" value="${kg(S.incOf(state, x))}"></label><label class="x s">Descanso (segundos)<input inputmode="numeric" data-c="restEx" data-ex="${x}" value="${state.ex[x]?.rest ?? ''}" placeholder="${state.profile.rest}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${x}">No lo tengo, dame otro</button>${seg(x)}</div></li>`).join('')}</ul>
   ${missingList()}
   <h2>Copia de seguridad</h2><p>Tus datos viven solo en este teléfono. Si borras la app sin una copia, se pierden.</p><button class="p" data-a="export">Exportar copia</button>
   <label style="margin-top:18px">Importar una copia<input type="file" accept=".json,application/json" data-c="import"></label>
@@ -146,8 +165,8 @@ setInterval(drawRest, 250); document.addEventListener('visibilitychange', drawRe
 function openSwap(slot, inSession) {
   const p = state.program, d = inSession ? state.session.items : p.find(x => x.slots.includes(slot)).slots;
   const alts = alternatives(slot.ex, p, state.missing).filter(x => !d.some(s => s.ex === x));
-  sheet.innerHTML = `<h2 style="margin:0">Cambiar ${EX[slot.ex].name}</h2>${alts.length ? `<ul class="lista">${alts.map(x => `<li><h3>${EX[x].name}</h3><p class="q s">${EX[x].tip}</p><div class="acc">${inSession ? `<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}" data-once="1">Solo hoy</button>` : ''}<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}">Desde ahora</button></div></li>`).join('')}</ul>` : '<p>No quedan sustitutos con tu equipo. Revisa la lista de equipo en Ajustes.</p>'}<button data-a="closeSheet">Cancelar</button>`;
-  sheet.showModal();
+  sheet.innerHTML = `<h2 style="margin:0">Cambiar ${EX[slot.ex].name}</h2>${alts.length ? `<ul class="lista">${alts.map(x => `<li>${head(x)}<p class="q s">${EX[x].tip} ${photos(x)}</p><div class="acc">${inSession ? `<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}" data-once="1">Solo hoy</button>` : ''}<button data-a="doSwap" data-s="${slot.id}" data-ex="${x}">Desde ahora</button></div></li>`).join('')}</ul>` : '<p>No quedan sustitutos con tu equipo. Revisa la lista de equipo en Ajustes.</p>'}<button data-a="closeSheet">Cancelar</button>`;
+  sheet.showModal(); animate();
 }
 async function share(name, text) {
   const file = new File([text], name, { type: 'application/json' });
@@ -159,6 +178,12 @@ const slotBy = id => state.program.flatMap(d => d.slots).find(s => s.id === id);
 const exCfg = x => state.ex[x] ??= {};
 
 const actions = {
+  unit(d) {
+    const ex = d.ex || null, old = un(ex), it = state.session && ex ? item() : null;
+    // Sin historial, el número escrito es correcto y solo cambia su unidad; con historial se convierte.
+    if (it && it.target.weight == null && !it.rows.some(r => r.done)) for (const r of it.rows) r.w = S.toKg(S.toUnit(r.w, old), d.u);
+    S.setUnit(state, d.u, ex, !state.ready);
+  },
   tab(d) { tab = d.k; return 'top'; },
   miss(d) {
     const slot = state.program.flatMap(x => x.slots).find(s => s.ex === d.ex);
@@ -172,7 +197,7 @@ const actions = {
   cur(d) { state.session.cur = +d.i; return 'top'; },
   step(d) {
     const it = item(), r = it.rows[+d.r], n = +d.d;
-    if (d.k === 'w') setW(+d.r, Math.max(0, Math.round(((r.w ?? 0) + n * S.incOf(state, it.ex)) * 100) / 100)); else r.r = Math.min(200, Math.max(1, r.r + n));
+    if (d.k === 'w') setW(+d.r, S.toKg(Math.max(0, Math.round(((S.toUnit(r.w, un(it.ex)) ?? 0) + n * S.incOf(state, it.ex)) * 100) / 100), un(it.ex))); else r.r = Math.min(200, Math.max(1, r.r + n));
   },
   done(d) {
     unlockAudio(); const it = item(), r = it.rows[+d.r], s = state.session;
@@ -199,7 +224,7 @@ const actions = {
     const old = state.history.slice(), rec = S.finishSession(state);
     if (!rec) toast('No marcaste ninguna serie, así que no se guardó.');
     else {
-      const pr = rec.light ? [] : rec.items.filter(i => { const e = entriesFor(old, i.ex); return e.length && Math.max(...i.rows.map(r => r.w)) > Math.max(...e.flatMap(x => x.rows.map(r => r.w))); });
+      const pr = rec.light ? [] : rec.items.filter(i => { const e = entriesFor(old, i.ex); return e.length && Math.max(...i.rows.map(r => r.w)) > Math.max(...e.flatMap(x => x.rows.map(r => r.w))) + SAME; });
       toast(pr.length ? `Guardado. Nuevo récord en ${pr.map(i => EX[i.ex].name).join(', ')}.` : 'Entrenamiento guardado.', 5000);
     }
     return 'top';
@@ -229,18 +254,19 @@ function readNum(el, min, max, empty = false) {
   if (n == null || n < min || n > max) { toast(`Escribe un número entre ${kg(min)} y ${max}.`); return undefined; }
   return n;
 }
+const readBody = (el, empty) => { const lb = un() === 'lb', n = readNum(el, lb ? 45 : 20, lb ? 660 : 300, empty); return n == null ? n : S.toKg(n, un()); };
 function setBody(n) { state.body = [...state.body.filter(b => b.date !== today()), { date: today(), kg: n }].sort((a, b) => a.date < b.date ? -1 : 1); }
 const changes = {
   pick: el => { pick = +el.value; }, chartEx: el => { chartEx = el.value; }, metric: el => { metric = el.value; },
   fb: el => { review.fb[el.dataset.m] = el.value; return false; },
   note: el => { item().note = el.value; return false; },
-  w: el => { const n = readNum(el, 0, 1000); if (n !== undefined) setW(+el.dataset.r, n); },
+  w: el => { const u = un(item().ex), n = readNum(el, 0, u === 'lb' ? 2200 : 1000); if (n !== undefined) setW(+el.dataset.r, S.toKg(n, u)); },
   r: el => { const n = readNum(el, 1, 200); if (n !== undefined) item().rows[+el.dataset.r].r = Math.round(n); },
-  setBody: el => { const n = readNum(el, 20, 300, true); if (n) setBody(n); else if (n === null) state.body = state.body.filter(b => b.date !== today()); return n === undefined; },
+  setBody: el => { const n = readBody(el, true); if (n) setBody(n); else if (n === null) state.body = state.body.filter(b => b.date !== today()); return n === undefined; },
   height: el => { const n = readNum(el, 100, 250, true); if (n !== undefined) state.profile.height = n; return n === undefined; },
-  startW: el => { const n = readNum(el, 0, 1000, true); if (n !== undefined) { const c = exCfg(el.dataset.ex); if (n === null) delete c.start; else c.start = { ...c.start, w: n }; } return n === undefined; },
+  startW: el => { const u = un(el.dataset.ex), n = readNum(el, 0, u === 'lb' ? 2200 : 1000, true); if (n !== undefined) { const c = exCfg(el.dataset.ex); if (n === null) delete c.start; else c.start = { ...c.start, w: S.toKg(n, u) }; } return n === undefined; },
   startR: el => { const n = readNum(el, 1, 200, true), c = exCfg(el.dataset.ex); if (n === undefined) return true; if (!c.start) { if (n) toast('Escribe primero el peso.'); el.value = ''; return false; } if (n) c.start.r = Math.round(n); else delete c.start.r; return false; },
-  inc: el => { const n = readNum(el, .25, 50); if (n) exCfg(el.dataset.ex).inc = n; },
+  inc: el => { const n = readNum(el, .25, 100); if (n) exCfg(el.dataset.ex).inc = n; },
   restEx: el => { const n = readNum(el, 5, 900, true); if (n === null) delete exCfg(el.dataset.ex).rest; else if (n) exCfg(el.dataset.ex).rest = Math.round(n); },
   import: async el => {
     let o; try { o = JSON.parse(await el.files[0].text()); } catch { /* se rechaza abajo */ }
@@ -251,8 +277,15 @@ const changes = {
 };
 document.addEventListener('change', async ev => { const f = changes[ev.target.dataset.c]; if (!f) return; const redraw = await f(ev.target); save(); if (redraw !== false) render(); });
 document.addEventListener('submit', ev => {
-  if (ev.target.dataset.f !== 'body') return; ev.preventDefault();
-  const n = readNum(ev.target.kg, 20, 300); if (n) { setBody(n); save(); render(); toast('Peso guardado.'); }
+  const f = ev.target; ev.preventDefault();
+  if (f.dataset.f === 'probe') {
+    const it = item(), u = un(it.ex), w = readNum(f.w, .25, u === 'lb' ? 2200 : 1000); if (w === undefined) return;
+    const r = readNum(f.r, 1, 50); if (r === undefined) return;
+    const s = firstWeight(w, Math.round(r), +f.left.value, it, S.incOf(state, it.ex));
+    for (const row of it.rows) if (!row.done) row.w = S.toKg(s.weight, u);
+    save(); render(); toast(s.rough ? `Todavía era ligero. Descansa, prueba con ${s.weight} ${u} y vuelve a calcular.` : `Usa ${s.weight} ${u}. Descansa y empieza tu primera serie.`, 7000); return;
+  }
+  const n = readBody(f.kg); if (n) { setBody(n); save(); render(); toast('Peso guardado.'); }
 });
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

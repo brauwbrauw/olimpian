@@ -1,6 +1,8 @@
 // Reglas de entrenamiento: funciones puras, sin pantalla ni almacenamiento.
 import { EX, MUSCLES, alternatives } from './catalog.js';
 
+// Diferencia que solo viene de convertir entre lb y kg.
+export const SAME = 0.1;
 export const MAX_SETS = 16, MIN_SETS = 6, LIGHT_AFTER = 7;
 const clamp = (n, a, b) => Math.min(b, Math.max(a, n));
 const round2 = n => Math.round(n * 100) / 100;
@@ -37,8 +39,8 @@ const commonReps = (a, b) => {
 
 export function compareEntries(prev, cur) {
   const a = workWeight(prev), b = workWeight(cur);
-  if (b > a) return cur.rows[0].r >= cur.min ? 'sube' : 'igual';
-  if (b < a) {
+  if (b > a + SAME) return cur.rows[0].r >= cur.min ? 'sube' : 'igual';
+  if (b < a - SAME) {
     const best = e => Math.max(...e.rows.map(r => e1rm(r.w, r.r)));
     const d = best(cur) / best(prev) - 1;
     return d > 0.005 ? 'sube' : d < -0.025 ? 'baja' : 'igual';
@@ -63,7 +65,7 @@ function stalls(entries) {
 }
 
 // entries: sesiones normales de este ejercicio, de la más antigua a la más reciente.
-export function nextTarget(entries, slot, { inc, start = null, light = false } = {}) {
+export function nextTarget(entries, slot, { inc, start = null, light = false, unit = 'kg' } = {}) {
   const { min, max } = slot;
   const sets = light ? Math.ceil(slot.sets / 2) : slot.sets;
   const fill = r => Array(sets).fill(r);
@@ -80,7 +82,7 @@ export function nextTarget(entries, slot, { inc, start = null, light = false } =
   if (light) return make('ligera', w, fill(min), 'Semana ligera: mitad de series y sin llegar cerca del fallo.');
 
   if (last.rows.length >= (last.sets || slot.sets) && last.rows.every(r => r.w >= w && r.r >= max))
-    return make('sube', round2(w + inc), fill(min), `Completaste todas las series con ${max}: sube ${inc} kg.`);
+    return make('sube', round2(w + inc), fill(min), `Completaste todas las series con ${max}: sube ${inc} ${unit}.`);
 
   const prev = entries[entries.length - 2];
   if (prev && workWeight(prev) === w && prev.rows[0].r < min && last.rows[0].r < min) {
@@ -108,6 +110,15 @@ export function nextTarget(entries, slot, { inc, start = null, light = false } =
     if (low < max) reps[reps.indexOf(low)]++;
   }
   return make('igual', w, reps, 'Mismo peso: busca una repetición más.');
+}
+
+// Primer peso a partir de una serie de prueba: reps hechas y cuántas más podía hacer.
+export function firstWeight(w, reps, left, { min, max }, inc) {
+  const goal = Math.ceil((min + max) / 2) + 1.5;
+  const raw = Math.min(w * 1.3, e1rm(w, reps + left) / (1 + goal / 30));
+  let out = w + Math.floor((raw - w) / inc + 1e-9) * inc;
+  while (out <= 0) out += inc;
+  return { weight: round2(out), rough: left >= 5 || reps > 15 };
 }
 
 export function entriesFor(history, ex) {

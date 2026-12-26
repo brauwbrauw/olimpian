@@ -6,7 +6,7 @@ export const KEY = 'olimpian.v1';
 
 export function freshState(today) {
   return {
-    v: 1, ready: false, profile: { height: null, rest: 180 }, missing: [], ex: {},
+    v: 1, ready: false, profile: { height: null, rest: 180, unit: 'kg' }, missing: [], ex: {},
     program: defaultProgram(), next: 0,
     week: { n: 1, start: monday(today), done: [], light: false, sinceLight: 0 },
     session: null, history: [], body: [], reviews: [], backup: today,
@@ -14,15 +14,16 @@ export function freshState(today) {
 }
 
 const num = (x, a, b) => typeof x === 'number' && isFinite(x) && x >= a && x <= b;
+const unit = x => x == null || x === 'kg' || x === 'lb';
 const date = x => typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x);
 const slotOk = s => s && typeof s.id === 'string' && !!EX[s.ex] && num(s.sets, 1, 10) && num(s.min, 1, 50) && num(s.max, s.min, 60);
 
 export function validate(o) {
   try {
     return !!o && o.v === 1 && typeof o.ready === 'boolean' && num(o.profile.rest, 5, 900)
-      && (o.profile.height === null || num(o.profile.height, 100, 250))
+      && unit(o.profile.unit) && (o.profile.height === null || num(o.profile.height, 100, 250))
       && Array.isArray(o.missing) && o.missing.every(x => EX[x])
-      && Object.entries(o.ex).every(([k, x]) => EX[k] && x && (x.inc == null || num(x.inc, 0.25, 50)) && (x.rest == null || num(x.rest, 5, 900)) && (x.start == null || num(x.start.w, 0, 1000)))
+      && Object.entries(o.ex).every(([k, x]) => EX[k] && x && unit(x.unit) && (x.inc == null || num(x.inc, 0.25, 100)) && (x.rest == null || num(x.rest, 5, 900)) && (x.start == null || num(x.start.w, 0, 1000)))
       && Array.isArray(o.program) && o.program.length === 5 && o.program.every(d => typeof d.name === 'string' && d.slots.length && d.slots.every(slotOk))
       && num(o.next, 0, 4) && num(o.week.n, 1, 1e5) && date(o.week.start) && Array.isArray(o.week.done)
       && Array.isArray(o.history) && o.history.every(h => date(h.date) && num(h.day, 0, 4) && h.items.every(i => EX[i.ex] && i.rows.length && i.rows.every(r => num(r.w, 0, 1000) && num(r.r, 1, 200))))
@@ -45,11 +46,35 @@ export function save(storage, state) {
   try { storage.setItem(KEY, JSON.stringify(state)); return true; } catch { return false; }
 }
 
-export const incOf = (state, ex) => state.ex[ex]?.inc ?? EX[ex].inc;
+// Todo se guarda en kg; cada ejercicio se muestra y progresa en su propia unidad.
+const LB = 0.45359237, LB_INC = { 1: 2.5, 1.25: 2.5, 2: 5, 2.5: 5, 5: 10 };
+export const toUnit = (w, u) => w == null ? null : u === 'lb' ? Math.round(w / LB * 4) / 4 : Math.round(w * 100) / 100;
+export const toKg = (v, u) => v == null ? null : u === 'lb' ? Math.round(v * LB * 1000) / 1000 : v;
+export const unitOf = (state, ex) => (ex && state.ex[ex]?.unit) || state.profile.unit || 'kg';
+export const incOf = (state, ex) => state.ex[ex]?.inc ?? (unitOf(state, ex) === 'lb' ? LB_INC[EX[ex].inc] : EX[ex].inc);
+export const inUnit = (entries, u) => entries.map(e => ({ ...e, rows: e.rows.map(r => ({ ...r, w: toUnit(r.w, u) })) }));
+
+// ex = null cambia la unidad general. relabel: el número escrito se queda igual (aún no hay historial).
+export function setUnit(state, u, ex, relabel) {
+  const ids = ex ? [ex] : Object.keys(EX).filter(x => !state.ex[x]?.unit);
+  const old = unitOf(state, ex);
+  if (old === u) return;
+  for (const x of ids) {
+    const c = state.ex[x]; if (!c) continue;
+    delete c.inc;
+    if (relabel && c.start) c.start.w = toKg(toUnit(c.start.w, old), u);
+  }
+  if (ex) (state.ex[ex] ??= {}).unit = u;
+  else { if (relabel) for (const b of state.body) b.kg = toKg(toUnit(b.kg, old), u); state.profile.unit = u; }
+}
 export const restOf = (state, ex) => state.ex[ex]?.rest ?? state.profile.rest;
 
-export const targetFor = (state, slot) => nextTarget(entriesFor(state.history, slot.ex), slot,
-  { inc: incOf(state, slot.ex), start: state.ex[slot.ex]?.start, light: state.week.light });
+export function targetFor(state, slot) {
+  const unit = unitOf(state, slot.ex), st = state.ex[slot.ex]?.start;
+  const t = nextTarget(inUnit(entriesFor(state.history, slot.ex), unit), slot,
+    { inc: incOf(state, slot.ex), start: st && { ...st, w: toUnit(st.w, unit) }, light: state.week.light, unit });
+  return { ...t, weight: toKg(t.weight, unit) };
+}
 
 export function makeItem(state, slot) {
   const target = targetFor(state, slot);
