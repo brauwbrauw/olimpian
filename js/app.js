@@ -3,6 +3,7 @@ import { parseNum, e1rm, workWeight, entriesFor, volume, weeklyReview, weeklyBod
 import * as S from './store.js';
 import { unlockAudio, beep, keepAwake, mmss } from './timer.js';
 import { lineChart } from './charts.js';
+import { plate } from './plate.js';
 
 const $ = s => document.querySelector(s), main = $('#main'), rest = $('#rest'), sheet = $('#sheet');
 const today = () => iso(new Date());
@@ -14,7 +15,8 @@ const wt = (ex, w) => w == null ? 'Por definir' : EX[ex].bw && !w ? 'Tu cuerpo' 
 const bodyWt = w => `${val(null, w)} ${un()}`;
 // Selector kg / lb: general (ex vacío) o de un ejercicio.
 const seg = ex => `<span class="uni" role="group" aria-label="Unidad${ex ? ` de ${EX[ex].name}` : ''}">${['kg', 'lb'].map(u => `<button data-a="unit" data-u="${u}" data-ex="${ex || ''}" aria-pressed="${un(ex) === u}">${u}</button>`).join('')}</span>`;
-const COLORS = ['#f58b7f', '#6ea8ef', '#f3c331', '#6fc48f', '#f1f4f6'];
+const cover = (small, title) => `<header class="tapa">${small ? `<p>${small}</p>` : ''}<h1>${title}</h1></header>`;
+const dayHead = (d, i, done) => `<h2 class="dia d${i}">Día ${i + 1}, ${d.name.toLowerCase()}${done ? ' ✓' : ''}</h2>`;
 
 const loaded = S.load(localStorage, today());
 let state = loaded.state, damaged = loaded.damaged, tab = 'hoy', pick = null, review = null, chartEx = null, metric = 'peso', awake = true, saveFailed = false;
@@ -28,6 +30,7 @@ function save() {
 }
 let tt; function toast(t, ms = 3500) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), ms); }
 function render(top) {
+  document.body.className = `d${state.session?.day ?? pick ?? state.next}`;
   $('#nav').hidden = !state.ready;
   $('#nav').innerHTML = [['hoy', 'Hoy'], ['semana', 'Semana'], ['progreso', 'Progreso'], ['ajustes', 'Ajustes']].map(([k, n]) => `<button data-a="tab" data-k="${k}" ${tab === k ? 'aria-current="page"' : ''}>${n}</button>`).join('');
   main.innerHTML = (saveFailed ? '<div class="aviso mal"><p>Los últimos cambios no se han guardado. Exporta una copia desde Ajustes.</p></div>' : '')
@@ -53,11 +56,11 @@ function probe(it) {
 /* Primer uso */
 function setup() {
   const seen = new Set();
-  return `<h1>Prepara tu rutina</h1>
+  return `${cover('Olimpian', 'Prepara tu rutina')}
   ${ios && !standalone ? '<div class="aviso"><p>Primero instala la app: toca Compartir y luego «Agregar a inicio». Ábrela desde ahí, porque Safari guarda sus datos por separado.</p></div>' : ''}
   <p>Anota tus pesos recientes. <b>Si nunca has usado un ejercicio, deja su peso vacío:</b> la app te ayuda a encontrarlo el primer día.</p><div class="fila" style="margin:14px 0"><span class="x">Unidad general</span>${seg()}</div>
   <div class="fila"><label class="x">Peso corporal (${un()})<input inputmode="decimal" data-c="setBody" value="${val(null, state.body.at(-1)?.kg)}"></label><label class="x">Estatura (cm)<input inputmode="numeric" data-c="height" value="${state.profile.height ?? ''}"></label></div>
-  ${state.program.map((d, i) => `<h2>Día ${i + 1}, ${d.name.toLowerCase()}</h2><ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li>${head(s.ex)}<div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (${un(s.ex)})<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" placeholder="Vacío si es nuevo" value="${val(s.ex, st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${s.ex}">No lo tengo, dame otro</button>${seg(s.ex)}</div></li>`; }).join('')}</ul>`).join('')}
+  ${state.program.map((d, i) => `${dayHead(d, i)}<ul class="lista">${d.slots.map(s => { if (seen.has(s.ex)) return `<li><h3>${EX[s.ex].name}</h3><p class="q s">Usa el peso que anotaste arriba.</p></li>`; seen.add(s.ex); const st = state.ex[s.ex]?.start; return `<li>${head(s.ex)}<div class="fila" style="margin:10px 0 4px"><label class="x s">Peso ${EX[s.ex].bw ? 'extra' : EX[s.ex].per} (${un(s.ex)})<input inputmode="decimal" data-c="startW" data-ex="${s.ex}" placeholder="Vacío si es nuevo" value="${val(s.ex, st?.w)}"></label><label class="x s">Repeticiones<input inputmode="numeric" data-c="startR" data-ex="${s.ex}" value="${st?.r ?? ''}"></label></div><div class="fila"><button class="t x" data-a="miss" data-ex="${s.ex}">No lo tengo, dame otro</button>${seg(s.ex)}</div></li>`; }).join('')}</ul>`).join('')}
   ${missingList()}
   <p class="q s">Si tienes una lesión o dolor, consúltalo con un profesional de salud antes de empezar.</p>
   <button class="p" data-a="ready">Guardar y ver mi rutina</button>
@@ -71,25 +74,28 @@ function hoy() {
   if (S.weekDue(state, today())) return revision();
   save();
   const i = pick ?? state.next, d = state.program[i], b = state.body.at(-1), tr = bodyTrend(state.body);
-  return `<p class="q">Semana ${state.week.n}${state.week.light ? ', ligera' : ''}. ${state.week.done.length} de 5 días hechos.</p><h1>Día ${i + 1}<br>${d.name}</h1>
+  return `${cover(`Semana ${state.week.n}${state.week.light ? ', ligera' : ''}. ${state.week.done.length} de 5 días hechos.`, `Día ${i + 1}<br>${d.name}`)}
+  <div class="barra" role="group" aria-label="Elegir día">${state.program.map((x, k) => { const h = state.week.done.includes(k); return `<button class="disco d${k} ${h ? 'h' : ''}" data-a="pick" data-i="${k}" aria-current="${k === i}" aria-label="Día ${k + 1}, ${x.name}${h ? ', hecho' : ''}">${h ? '✓' : k + 1}</button>`; }).join('')}</div>
+  <p class="q s">Toca un disco para entrenar otro día.</p>
   ${addDays(state.backup, 14) <= today() && state.history.length ? '<div class="aviso"><p>Hace 2 semanas o más que no guardas una copia de tus datos.</p><button data-a="export">Exportar copia</button></div>' : ''}
-  <ul class="lista">${d.slots.map(s => { const t = S.targetFor(state, s); return `<li class="fila"><div class="x"><h3>${EX[s.ex].name}</h3><span class="q s">${t.reps.length} series de ${s.min} a ${s.max}</span></div><div class="n" ${t.kind === 'sube' ? 'style="color:var(--amarillo)"' : ''}>${t.kind === 'sube' ? 'Sube a ' : ''}${wt(s.ex, t.weight)}</div></li>`; }).join('')}</ul>
-  <button class="p" data-a="start" data-d="${i}">Empezar entrenamiento</button>
-  <label style="margin-top:22px">Entrenar otro día<select data-c="pick">${state.program.map((x, k) => `<option value="${k}" ${k === i ? 'selected' : ''}>Día ${k + 1}, ${x.name}${state.week.done.includes(k) ? ' (hecho)' : ''}</option>`).join('')}</select></label>
+  <ul class="lista">${d.slots.map(s => { const t = S.targetFor(state, s); return `<li class="fila"><div class="x"><h3>${EX[s.ex].name}</h3><span class="q s">${t.reps.length} series de ${s.min} a ${s.max}</span></div><div class="n ${t.kind === 'sube' ? 'sube' : ''}">${t.kind === 'sube' ? '<small>Sube a</small>' : ''}${wt(s.ex, t.weight)}</div></li>`; }).join('')}</ul>
+  <button class="p fijo" data-a="start" data-d="${i}">Empezar entrenamiento</button>
   <h2>Peso corporal</h2>${b ? `<p class="q">Último: ${bodyWt(b.kg)}, ${day(b.date)}</p>` : ''}${tr && tr.status !== 'bien' ? `<div class="aviso"><p>${tr.status === 'bajo' ? 'Llevas 3 semanas subiendo menos de lo previsto. Prueba comer un poco más.' : 'Llevas 3 semanas subiendo más rápido de lo previsto. Prueba comer un poco menos.'}</p></div>` : ''}
   <form data-f="body" class="fila"><input class="x" name="kg" inputmode="decimal" aria-label="Peso de hoy en ${un()}" placeholder="Peso de hoy, ${un()}"><button>Guardar</button></form>`;
 }
 
 function sesion() {
   const s = state.session, c = Math.min(s.cur ?? 0, s.items.length - 1), it = s.items[c], x = EX[it.ex], last = entriesFor(state.history, it.ex).at(-1), all = s.items.every(i => i.rows.every(r => r.done));
-  return `<p class="q">Día ${s.day + 1}, ${state.program[s.day].name.toLowerCase()}</p>
-  <div class="barra" role="group" aria-label="Ejercicios">${s.items.map((i, k) => { const n = i.rows.filter(r => r.done).length; return `<button class="disco" data-a="cur" data-i="${k}" aria-current="${k === c}" aria-label="${EX[i.ex].name}, ${n} de ${i.rows.length} series" style="--c:${COLORS[k % 5]};height:${112 - k * 10}px"><i style="height:${n / i.rows.length * 100}%"></i></button>`; }).join('')}</div>
-  <h1 style="font-size:30px">${x.name}</h1><p>${x.how}</p><p class="q">${x.tip} ${photos(it.ex)}</p>
-  <div class="meta"><div><span class="q s">Última vez</span><b>${last ? `${wt(it.ex, workWeight(last))}<br>${last.rows.map(r => r.r).join(', ')}` : 'Sin registro'}</b></div><div><span class="q s">Meta de hoy</span><b style="color:var(--amarillo)">${wt(it.ex, it.target.weight)}<br>${it.target.reps.join(', ')}</b></div></div>
-  <p class="s">${it.target.reason}</p>${probe(it)}
-  <div class="fila"><span class="x q s">Unidad de este ejercicio</span>${seg(it.ex)}</div>
-  <div class="cab"><span>${`${un(it.ex) === 'lb' ? 'Libras' : 'Kilos'} ${x.bw ? 'extra' : x.per}`}</span><span>Repeticiones</span><span>Hecha</span></div>
+  const w = it.target.weight ?? it.rows.find(r => r.w != null)?.w, body = x.bw && !w, n = it.rows.filter(r => r.done).length, reps = it.target.reps.join(', ');
+  const u = un(it.ex), num = w == null ? '?' : body ? 'Cuerpo' : `${x.bw ? '+' : ''}${val(it.ex, w)}`, unit = w == null ? 'por definir' : body ? 'sin peso extra' : `${u}${x.bw ? ' extra' : x.per === 'total' ? '' : ` ${x.per}`}`;
+  return `<p class="q" style="margin:16px 0 0">Día ${s.day + 1}, ${state.program[s.day].name.toLowerCase()}. Ejercicio ${c + 1} de ${s.items.length}</p>
+  <div class="barra ej" role="group" aria-label="Ejercicios">${s.items.map((i, k) => { const n = i.rows.filter(r => r.done).length; return `<button class="disco" data-a="cur" data-i="${k}" aria-current="${k === c}" aria-label="${EX[i.ex].name}, ${n} de ${i.rows.length} series"><i style="height:${n / i.rows.length * 100}%"></i></button>`; }).join('')}</div>
+  ${plate({ label: `Meta de hoy: ${num} ${unit}, ${reps} repeticiones. ${n} de ${it.rows.length} series hechas.`, top: 'Meta de hoy', num, unit, bottom: `${reps} reps`, done: n, n: it.rows.length })}
+  <h1 style="font-size:34px;line-height:1">${x.name}</h1><p class="s" style="margin:4px 0">${x.how}</p>
+  <div class="fila ante"><div class="x"><span class="q s">Última vez</span><b>${last ? `${wt(it.ex, workWeight(last))} × ${last.rows.map(r => r.r).join(', ')}` : 'Sin registro'}</b></div>${seg(it.ex)}</div>${probe(it)}
+  <div class="cab"><span>${`${u === 'lb' ? 'Libras' : 'Kilos'} ${x.bw ? 'extra' : x.per}`}</span><span>Repeticiones</span><span>Hecha</span></div>
   ${it.rows.map((r, k) => `<div class="serie ${r.done ? 'hecha' : ''}"><div class="paso"><button data-a="step" data-k="w" data-d="-1" data-r="${k}" aria-label="Menos peso, serie ${k + 1}">−</button><input inputmode="decimal" data-c="w" data-r="${k}" value="${val(it.ex, r.w)}" aria-label="Peso, serie ${k + 1}"><button data-a="step" data-k="w" data-d="1" data-r="${k}" aria-label="Más peso, serie ${k + 1}">+</button></div><div class="paso"><button data-a="step" data-k="r" data-d="-1" data-r="${k}" aria-label="Menos repeticiones, serie ${k + 1}">−</button><input inputmode="numeric" data-c="r" data-r="${k}" value="${r.r}" aria-label="Repeticiones, serie ${k + 1}"><button data-a="step" data-k="r" data-d="1" data-r="${k}" aria-label="Más repeticiones, serie ${k + 1}">+</button></div><button class="ok" data-a="done" data-r="${k}" aria-pressed="${r.done}" aria-label="Serie ${k + 1} hecha">✓</button></div>`).join('')}
+  <p>${it.target.reason}</p><p>${x.tip} ${photos(it.ex)}</p>
   <p class="q s">Termina cada serie cuando te queden 1 o 2 repeticiones y descansa ${mmss(S.restOf(state, it.ex))}.</p>
   <label class="s">Nota<input data-c="note" maxlength="300" value="${esc(it.note)}"></label>
   <div class="acc"><button data-a="swap">Cambiar ejercicio</button>${c < s.items.length - 1 ? `<button data-a="cur" data-i="${c + 1}">Siguiente: ${EX[s.items[c + 1].ex].name}</button>` : ''}</div>
@@ -99,17 +105,17 @@ function sesion() {
 /* Revisión semanal */
 function revision() {
   review ??= { fb: {}, changes: null };
-  if (state.week.light) return `<h1>Semana ligera terminada</h1><p>Retoma tus pesos normales.</p><button class="p" data-a="close">Empezar semana ${state.week.n + 1}</button>`;
-  if (review.changes) return `<h1>Tu semana ${state.week.n + 1}</h1>${review.changes.length ? `<p>Desmarca lo que no quieras cambiar.</p><ul class="lista">${review.changes.map((c, i) => `<li><label class="fila"><input type="checkbox" checked data-ch="${i}"><span class="x"><b>${c.title}</b><br><span class="q s">${c.reason}</span></span></label></li>`).join('')}</ul>` : '<p>Tus series se mantienen. Los pesos y repeticiones de cada ejercicio ya están actualizados con lo que hiciste.</p>'}<button class="p" data-a="close">Empezar semana ${state.week.n + 1}</button><button class="t" data-a="back">Volver a las respuestas</button>`;
-  return `<h1>Revisa tu semana ${state.week.n}</h1><p>¿Cómo llegó cada músculo al final? Cambia solo los que no estén normales.</p><ul class="lista">${Object.entries(MUSCLES).map(([m, n]) => `<li><fieldset class="opc"><legend>${n}</legend>${[['recuperado', 'Fresco'], ['normal', 'Normal'], ['cansado', 'Cansado'], ['molestia', 'Molestia']].map(([v, t]) => `<label><input type="radio" name="fb-${m}" data-c="fb" data-m="${m}" value="${v}" ${(review.fb[m] || 'normal') === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset></li>`).join('')}</ul><button class="p" data-a="analyze">Ver cambios</button>`;
+  if (state.week.light) return `${cover(`Semana ${state.week.n}`, 'Semana ligera terminada')}<p>Retoma tus pesos normales.</p><button class="p" data-a="close">Empezar semana ${state.week.n + 1}</button>`;
+  if (review.changes) return `${cover('Revisión semanal', `Tu semana ${state.week.n + 1}`)}${review.changes.length ? `<p>Desmarca lo que no quieras cambiar.</p><ul class="lista">${review.changes.map((c, i) => `<li><label class="fila"><input type="checkbox" checked data-ch="${i}"><span class="x"><b>${c.title}</b><br><span class="q s">${c.reason}</span></span></label></li>`).join('')}</ul>` : '<p>Tus series se mantienen. Los pesos y repeticiones de cada ejercicio ya están actualizados con lo que hiciste.</p>'}<button class="p" data-a="close">Empezar semana ${state.week.n + 1}</button><button class="t" data-a="back">Volver a las respuestas</button>`;
+  return `${cover('Revisión semanal', `Revisa tu semana ${state.week.n}`)}<p>¿Cómo llegó cada músculo al final? Cambia solo los que no estén normales.</p><ul class="lista">${Object.entries(MUSCLES).map(([m, n]) => `<li><fieldset class="opc"><legend>${n}</legend>${[['recuperado', 'Fresco'], ['normal', 'Normal'], ['cansado', 'Cansado'], ['molestia', 'Molestia']].map(([v, t]) => `<label><input type="radio" name="fb-${m}" data-c="fb" data-m="${m}" value="${v}" ${(review.fb[m] || 'normal') === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset></li>`).join('')}</ul><button class="p" data-a="analyze">Ver cambios</button>`;
 }
 
 /* Semana */
 function semana() {
   const v = volume(state.program), rv = state.reviews.at(-1);
-  return `<h1>Semana ${state.week.n}</h1><p class="q">${state.week.light ? 'Semana ligera: harás la mitad de las series.' : `${state.week.done.length} de 5 días hechos.`}</p>
+  return `${cover(state.week.light ? 'Semana ligera: harás la mitad de las series.' : `${state.week.done.length} de 5 días hechos.`, `Semana ${state.week.n}`)}
   ${rv ? `<div class="aviso">${rv.changes.length ? rv.changes.map(c => `<p><b>${c.title}</b><br><span class="s">${c.reason}</span></p>`).join('') : '<p>Las series siguen igual que la semana pasada.</p>'}</div>` : ''}
-  ${state.program.map((d, i) => `<h2>Día ${i + 1}, ${d.name.toLowerCase()}${state.week.done.includes(i) ? ' ✓' : ''}</h2><ul class="lista">${d.slots.map(s => `<li class="fila"><div class="x">${EX[s.ex].name}<br><span class="q s">${s.sets} series de ${s.min} a ${s.max}</span></div><button data-a="swapSlot" data-s="${s.id}" aria-label="Cambiar ${EX[s.ex].name}">Cambiar</button></li>`).join('')}</ul>`).join('')}
+  ${state.program.map((d, i) => `${dayHead(d, i, state.week.done.includes(i))}<ul class="lista">${d.slots.map(s => `<li class="fila"><div class="x">${EX[s.ex].name}<br><span class="q s">${s.sets} series de ${s.min} a ${s.max}</span></div><button data-a="swapSlot" data-s="${s.id}" aria-label="Cambiar ${EX[s.ex].name}">Cambiar</button></li>`).join('')}</ul>`).join('')}
   <h2>Series por músculo</h2><p class="q s">Los músculos que ayudan en un ejercicio cuentan media serie.</p>${Object.entries(v).map(([m, n]) => `<div class="vol"><span>${MUSCLES[m]}</span><i style="width:${n / 16 * 100}%"></i><span class="n">${kg(n)}</span></div>`).join('')}`;
 }
 
@@ -122,14 +128,14 @@ function progreso() {
     const u = un(chartEx), es = S.inUnit(entriesFor(state.history, chartEx), u), bw = EX[chartEx].bw, m = bw && metric === 'fuerza' ? 'peso' : metric;
     const top = e => Math.max(...e.rows.map(r => r.w)), reps = e => Math.max(...e.rows.map(r => r.r)), rm = e => Math.max(...e.rows.map(r => e1rm(r.w, r.r)));
     const pt = { peso: top, reps, fuerza: rm }[m], unit = m === 'reps' ? ' rep.' : ` ${u}`, r1 = n => Math.round(n * 10) / 10;
-    const a = es[0], z = es.at(-1), bestW = es.length ? Math.max(...es.map(top)) : 0, diff = es.length ? r1(workWeight(z) - workWeight(a)) : 0;
+    const a = es[0], z = es.at(-1), bestW = es.length ? Math.max(...es.map(top)) : 0, diff = es.length ? r1(workWeight(z) - workWeight(a)) : 0, bestR = Math.max(...es.flatMap(e => e.rows).filter(r => r.w === bestW).map(r => r.r));
     body = `<label>Ejercicio<select data-c="chartEx">${used.sort((p, q) => EX[p].name.localeCompare(EX[q].name)).map(x => `<option value="${x}" ${x === chartEx ? 'selected' : ''}>${EX[x].name}</option>`).join('')}</select></label>
-    ${es.length ? `<div class="meta"><div><span class="q s">Desde el ${day(a.date)}</span><b>${diff > 0 ? '+' : diff < 0 ? '−' : ''}${kg(Math.abs(diff))} ${u}</b></div><div><span class="q s">Récord de peso</span><b>${bw && !bestW ? 'Tu cuerpo' : `${kg(bestW)} ${u}`} × ${Math.max(...es.flatMap(e => e.rows).filter(r => r.w === bestW).map(r => r.r))}</b></div></div>
+    ${es.length ? `<div class="fila" style="margin:18px 0;gap:20px">${plate({ label: `Récord de peso: ${bw && !bestW ? 'tu cuerpo' : `${kg(bestW)} ${u}`}, ${bestR} repeticiones`, top: 'Récord', num: bw && !bestW ? 'Cuerpo' : kg(bestW), unit: bw && !bestW ? 'sin peso extra' : u, bottom: `${bestR} reps`, done: 1, small: true })}<div class="x"><span class="q s">Desde el ${day(a.date)}</span><div class="n" style="font-size:50px;color:var(--t)">${diff > 0 ? '+' : diff < 0 ? '−' : ''}${kg(Math.abs(diff))} ${u}</div></div></div>
     <label>Mostrar<select data-c="metric">${[['peso', 'Peso máximo'], ['reps', 'Repeticiones máximas'], ...(bw ? [] : [['fuerza', 'Fuerza estimada (1 repetición)']])].map(([k, n]) => `<option value="${k}" ${k === m ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     ${lineChart(es.map(e => ({ d: day(e.date), v: r1(pt(e)), t: kg(r1(pt(e))) + unit })), EX[chartEx].name)}
     <table><tr><th>Fecha</th><th>Series (${u})</th></tr>${es.slice(-12).reverse().map(e => `<tr><td>${day(e.date)}</td><td>${e.rows.map(r => `${kg(r.w)}×${r.r}`).join(', ')}${e.note ? `<br><span class="q">${esc(e.note)}</span>` : ''}</td></tr>`).join('')}</table>` : '<p class="q">Solo tiene registros de semana ligera.</p>'}`;
   }
-  return `<h1>Progreso</h1>${body}
+  return `${cover('', 'Progreso')}${body}
   <h2>Peso corporal</h2>${w.length ? `<p class="q s">Promedio por semana. Meta: subir entre 0.25 y 0.5 % semanal.</p>${lineChart(w.map(b => ({ d: day(b.week), v: S.toUnit(b.kg, un()), t: bodyWt(b.kg) })), 'Peso corporal')}<details><summary>Ver registros</summary><table>${state.body.map((b, i) => `<tr><td>${day(b.date)}</td><td>${bodyWt(b.kg)}</td><td><button class="t r" data-a="delBody" data-i="${i}">Borrar</button></td></tr>`).reverse().join('')}</table></details>` : '<p>Anota tu peso en Hoy.</p>'}
   ${state.history.length ? `<h2>Entrenamientos</h2><p>${state.history.length} en total.</p><details><summary>Ver y corregir</summary><table>${state.history.map((h, i) => `<tr><td>${day(h.date)}</td><td>Día ${h.day + 1}, ${h.items.reduce((n, x) => n + x.rows.length, 0)} series</td><td><button class="t r" data-a="delSes" data-i="${i}">Borrar</button></td></tr>`).reverse().slice(0, 40).join('')}</table></details>` : ''}`;
 }
@@ -137,7 +143,7 @@ function progreso() {
 /* Ajustes */
 function ajustes() {
   const xs = [...new Set(state.program.flatMap(d => d.slots.map(s => s.ex)))], same = state.profile.restAuto === false;
-  return `<h1>Ajustes</h1><h2>Unidad general</h2><div class="fila"><span class="x q s">Se usa para tu peso corporal y los ejercicios sin unidad propia.</span>${seg()}</div><h2>Descanso</h2><div class="fila"><span class="uni" role="group" aria-label="Descanso"><button data-a="restMode" data-m="auto" aria-pressed="${same ? 'false' : 'true'}">Recomendado</button><button data-a="restMode" data-m="same" aria-pressed="${same}">Igual para todos</button></span></div>
+  return `${cover('', 'Ajustes')}<h2 style="margin-top:0">Unidad general</h2><div class="fila"><span class="x q s">Se usa para tu peso corporal y los ejercicios sin unidad propia.</span>${seg()}</div><h2>Descanso</h2><div class="fila"><span class="uni" role="group" aria-label="Descanso"><button data-a="restMode" data-m="auto" aria-pressed="${same ? 'false' : 'true'}">Recomendado</button><button data-a="restMode" data-m="same" aria-pressed="${same}">Igual para todos</button></span></div>
   ${same ? `<div class="fila" style="margin-top:12px"><button data-a="restDef" data-d="-15">−15 s</button><span class="n" style="font-size:34px">${mmss(state.profile.rest)}</span><button data-a="restDef" data-d="15">+15 s</button></div>` : '<p class="q s">2:30 en sentadilla, peso muerto rumano y ejercicios a una pierna. 2:00 en presses, remos, jalones y hip thrust. 1:30 en los demás.</p>'}
   <button style="margin-top:12px" data-a="test">Probar sonido</button>
   <h2>Por ejercicio</h2><p class="q s">El aumento es el salto de peso más pequeño que permite tu equipo. Deja el descanso vacío para usar el que elegiste arriba.</p>
@@ -195,6 +201,7 @@ const actions = {
   have(d) { state.missing = state.missing.filter(x => x !== d.ex); if (!state.ready) state.program = applyMissing(defaultProgram(), state.missing); else toast('Disponible otra vez. Puedes elegirlo desde Semana.'); },
   ready() { state.ready = true; tab = 'hoy'; navigator.storage?.persist?.().catch(() => {}); return 'top'; },
   start(d) { unlockAudio(); S.startSession(state, +d.d, today()); pick = null; return 'top'; },
+  pick(d) { pick = +d.i; },
   cur(d) { state.session.cur = +d.i; return 'top'; },
   step(d) {
     const it = item(), r = it.rows[+d.r], n = +d.d;
@@ -259,7 +266,7 @@ function readNum(el, min, max, empty = false) {
 const readBody = (el, empty) => { const lb = un() === 'lb', n = readNum(el, lb ? 45 : 20, lb ? 660 : 300, empty); return n == null ? n : S.toKg(n, un()); };
 function setBody(n) { state.body = [...state.body.filter(b => b.date !== today()), { date: today(), kg: n }].sort((a, b) => a.date < b.date ? -1 : 1); }
 const changes = {
-  pick: el => { pick = +el.value; }, chartEx: el => { chartEx = el.value; }, metric: el => { metric = el.value; },
+  chartEx: el => { chartEx = el.value; }, metric: el => { metric = el.value; },
   fb: el => { review.fb[el.dataset.m] = el.value; return false; },
   note: el => { item().note = el.value; return false; },
   w: el => { const u = un(item().ex), n = readNum(el, 0, u === 'lb' ? 2200 : 1000); if (n !== undefined) setW(+el.dataset.r, S.toKg(n, u)); },
