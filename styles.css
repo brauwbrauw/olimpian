@@ -31,7 +31,7 @@ label { display: block; } input[type=checkbox] { width: 24px; height: 24px; acce
 
 a { color: var(--azul); }
 .uni { display: inline-flex; border: 1px solid var(--linea); border-radius: 8px; overflow: hidden; flex: none; }
-.uni button { border: 0; border-radius: 0; min-width: 48px; padding: 0; color: var(--gris); } .uni button[aria-pressed=true] { background: var(--texto); color: #1e2a35; font-weight: 700; }
+.uni button { border: 0; border-radius: 0; min-width: 48px; padding: 0 12px; color: var(--gris); } .uni button[aria-pressed=true] { background: var(--texto); color: #1e2a35; font-weight: 700; }
 
 /* La barra: cada disco es un ejercicio y se llena con sus series */
 .barra { display: flex; align-items: center; gap: 5px; height: 116px; margin: 18px 0; padding: 0 14px 0 34px; position: relative; }
